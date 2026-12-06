@@ -27,3 +27,7 @@ data/processed/*
 .vscode/
 .idea/
 .DS_Store
+
+# Evaluation questions: kept private until the final results are published
+eval/questions_draft.csv
+eval/questions.jsonl
