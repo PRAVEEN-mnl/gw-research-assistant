@@ -9,8 +9,8 @@ description = "An honestly evaluated question-answering (RAG) system over gravit
 readme = "README.md"
 requires-python = ">=3.11"
 # Runtime dependencies are added only when a step needs them
-# (e.g. PyMuPDF for text extraction in a later step).
-dependencies = []
+# (PyMuPDF is used for PDF text extraction).
+dependencies = ["pymupdf>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
