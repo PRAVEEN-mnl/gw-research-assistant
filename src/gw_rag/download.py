@@ -14,6 +14,7 @@ Usage (from the project root):
 
 import csv
 import hashlib
+import re
 import sys
 import time
 import urllib.error
@@ -51,26 +52,38 @@ def read_ids(papers_csv: Path) -> list[str]:
         return [row["arxiv_id"].strip() for row in csv.DictReader(f)]
 
 
-def fetch_pdf_bytes(url: str) -> tuple[bytes, int | None]:
-    """Fetch one URL. Returns (body, retry_after_seconds_if_rate_limited_else_None).
+def parse_version(content_disposition: str | None) -> str:
+    """Extract the arXiv version from a header like 'inline; filename="2403.10439v3.pdf"'.
 
+    Returns e.g. 'v3', or 'unknown' if the header is missing or unexpected (we record
+    that honestly instead of guessing).
+    """
+    match = re.search(r'filename="?[^"]*?(v\d+)\.pdf', content_disposition or "")
+    return match.group(1) if match else "unknown"
+
+
+def fetch_pdf_bytes(url: str) -> tuple[bytes, int | None, str]:
+    """Fetch one URL. Returns (body, retry_after_seconds_if_rate_limited_else_None, version).
+
+    `version` comes from the server's Content-Disposition header (e.g. 'v3').
     Raises urllib.error.HTTPError for errors other than 429/503.
     """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
-            return response.read(), None
+            version = parse_version(response.headers.get("Content-Disposition"))
+            return response.read(), None, version
     except urllib.error.HTTPError as err:
         if err.code in (429, 503):
             retry_after = err.headers.get("Retry-After") if err.headers else None
-            return b"", int(retry_after) if retry_after and retry_after.isdigit() else 0
+            return b"", int(retry_after) if retry_after and retry_after.isdigit() else 0, "unknown"
         raise
 
 
 def download_all(
     arxiv_ids: list[str],
     raw_dir: Path,
-    fetch: Callable[[str], tuple[bytes, int | None]] = fetch_pdf_bytes,
+    fetch: Callable[[str], tuple[bytes, int | None, str]] = fetch_pdf_bytes,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     min_delay_s: float = MIN_DELAY_S,
@@ -102,7 +115,7 @@ def download_all(
                 if wait:
                     sleep(wait)
                 last_request_at = clock()
-                body, rate_limited = fetch(pdf_url(arxiv_id))
+                body, rate_limited, version = fetch(pdf_url(arxiv_id))
                 if rate_limited is None:
                     break
                 if rate_limited:  # server told us how long to wait
@@ -118,9 +131,9 @@ def download_all(
             partial = target.with_suffix(".pdf.part")
             partial.write_bytes(body)
             partial.replace(target)
-            _append_manifest(raw_dir, arxiv_id, target.name, body)
+            _append_manifest(raw_dir, arxiv_id, version, target.name, body)
             result["downloaded"].append(arxiv_id)
-            print(f"downloaded {arxiv_id} ({len(body) / 1e6:.1f} MB)")
+            print(f"downloaded {arxiv_id}{version} ({len(body) / 1e6:.1f} MB)")
         except (DownloadError, urllib.error.URLError, TimeoutError) as err:
             result["failed"].append(arxiv_id)
             print(f"FAILED {arxiv_id}: {err}", file=sys.stderr)
@@ -128,17 +141,17 @@ def download_all(
     return result
 
 
-def _append_manifest(raw_dir: Path, arxiv_id: str, filename: str, body: bytes) -> None:
+def _append_manifest(raw_dir: Path, arxiv_id: str, version: str, filename: str, body: bytes) -> None:
     """Record what was downloaded and when (arXiv PDFs can be updated to new versions,
-    so the hash and date make the corpus reproducible)."""
+    so the version, hash and date make the corpus reproducible)."""
     manifest = raw_dir / "manifest.csv"
     is_new = not manifest.exists()
     with manifest.open("a", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         if is_new:
-            writer.writerow(["arxiv_id", "filename", "bytes", "sha256", "downloaded_utc"])
+            writer.writerow(["arxiv_id", "version", "filename", "bytes", "sha256", "downloaded_utc"])
         writer.writerow([
-            arxiv_id, filename, len(body), hashlib.sha256(body).hexdigest(),
+            arxiv_id, version, filename, len(body), hashlib.sha256(body).hexdigest(),
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
         ])
 

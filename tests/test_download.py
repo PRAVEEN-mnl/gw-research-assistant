@@ -2,7 +2,7 @@
 
 import csv
 
-from gw_rag.download import download_all, local_path, pdf_url, read_ids
+from gw_rag.download import download_all, local_path, parse_version, pdf_url, read_ids
 
 FAKE_PDF = b"%PDF-1.4\nfake test content"
 
@@ -30,7 +30,7 @@ class FakeWorld:
         queue = self.responses.get(url)
         if queue:
             return queue.pop(0)
-        return FAKE_PDF, None
+        return FAKE_PDF, None, "v2"
 
 
 def run(ids, tmp_path, world, **kwargs):
@@ -57,6 +57,7 @@ def test_downloads_files_and_writes_manifest(tmp_path):
     rows = list(csv.DictReader((tmp_path / "manifest.csv").open()))
     assert [r["arxiv_id"] for r in rows] == ["1602.03837", "gr-qc/0405045"]
     assert rows[0]["bytes"] == str(len(FAKE_PDF))
+    assert rows[0]["version"] == "v2"
     assert not list(tmp_path.glob("*.part"))  # no temporary files left behind
 
 
@@ -91,7 +92,7 @@ def test_no_waiting_when_everything_is_skipped(tmp_path):
 
 
 def test_html_error_page_is_rejected_not_saved(tmp_path):
-    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"<html>error</html>", None)]})
+    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"<html>error</html>", None, "unknown")]})
     result = run(["1.1", "2.2"], tmp_path, world)
     assert result["failed"] == ["1.1"]
     assert result["downloaded"] == ["2.2"]  # one failure does not stop the rest
@@ -99,7 +100,7 @@ def test_html_error_page_is_rejected_not_saved(tmp_path):
 
 
 def test_rate_limit_is_retried_then_succeeds(tmp_path):
-    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"", 0), (b"", 5), (FAKE_PDF, None)]})
+    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"", 0, "unknown"), (b"", 5, "unknown"), (FAKE_PDF, None, "v1")]})
     result = run(["1.1"], tmp_path, world, retry_waits_s=[30, 60])
     assert result["downloaded"] == ["1.1"]
     assert len(world.requested_urls) == 3
@@ -107,7 +108,14 @@ def test_rate_limit_is_retried_then_succeeds(tmp_path):
 
 
 def test_gives_up_after_all_retries(tmp_path):
-    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"", 0)] * 5})
+    world = FakeWorld({"https://arxiv.org/pdf/1.1": [(b"", 0, "unknown")] * 5})
     result = run(["1.1"], tmp_path, world, retry_waits_s=[30])
     assert result["failed"] == ["1.1"]
     assert len(world.requested_urls) == 2  # first try + one retry
+
+
+def test_parse_version():
+    assert parse_version('inline; filename="2403.10439v3.pdf"') == "v3"
+    assert parse_version('inline; filename="gr-qc0405045v12.pdf"') == "v12"
+    assert parse_version(None) == "unknown"
+    assert parse_version("attachment") == "unknown"
