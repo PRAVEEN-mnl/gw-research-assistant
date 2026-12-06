@@ -189,7 +189,7 @@ def analyse_paper(arxiv_id: str) -> tuple[dict, dict]:
                 hit = rx.search(text)
                 if hit and kind not in {k for k, *_ in m["odd_examples"]}:
                     lo, hi = max(0, hit.start() - 35), hit.end() + 35
-                    m["odd_examples"].append((kind, number, text[lo:hi].replace("\\n", " / ")))
+                    m["odd_examples"].append((kind, number, " ".join(text[lo:hi].split())))
             m["fffd"] += text.count("�")
             m["pua"] += len(PUA_RE.findall(text))
             m["plus_lookalike"] += text.count(PLUS_LOOKALIKE)
@@ -215,7 +215,7 @@ def analyse_paper(arxiv_id: str) -> tuple[dict, dict]:
             m["numeric_lines"] += numeric
             if len(texts) >= 30 and numeric / len(texts) > 0.5:
                 m["table_like_pages"].append(number)
-                if ex["table"] is None:
+                if ex["table"] is None and any(re.match(r"(TABLE|Table) ?[IVX\d]", x) for x in texts):
                     start = densest_window([bool(NUMERIC_RE.fullmatch(x)) for x in texts], 30)
                     ex["table"] = (arxiv_id, number, 0, excerpt(texts, start - 2, 32))
             captions = [t for t in texts if CAPTION_RE.match(t)]
@@ -347,26 +347,51 @@ def render(metrics: list[dict], examples: dict) -> str:
             if seen[kind] < 3:
                 seen[kind] += 1
                 out.append(f"- {kind}: {m['arxiv_id']} p.{page}: `{snippet}`")
-    out += ["", "## Example pages (raw extracted text, excerpts)", ""]
-    titles = {
-        "col_flag": "Two-column page, line order switching sides (most switches found)",
-        "col_ok": "Two-column page, normal order (for comparison)",
-        "equation": "Equations with wrongly mapped symbols (page with the most such characters)",
-        "table": "Table-like page (one cell per line); excerpt = most numeric region",
-        "caption": "Figure/table caption in context",
-        "one_word": "One word per line (text wrapped around a table/figure); excerpt starts shortly before the run",
+    out += ["", "## Examples (where to look; at most two short lines of raw text each)", ""]
+    describe = {
+        "col_flag": "Page flagged by the column-order test. It is an author list, not running text.",
+        "col_ok": "Clean two-column transition: the last line of the left column is followed by the first line of the right column.",
+        "equation": "Equation with wrongly mapped symbols ('¼' for '=', 'ð' 'Þ' for brackets).",
+        "table": "Table cells come out one per line, so row/column relations are lost.",
+        "caption": "Figure caption: the caption text stays together, with the label on its own line.",
+        "one_word": "Text next to a table or figure extracted one word per line.",
     }
-    for key, title in titles.items():
-        e = examples.get(key)
-        out += [f"### {title}", ""]
-        if e is None:
-            out += ["_No example found._", ""]
+    for key, text in describe.items():
+        ex = examples.get(key)
+        if ex is None:
+            out.append(f"- **{key}**: no example found.")
             continue
-        arxiv_id, page, extra, body = e[0], e[1], e[2], e[3]
-        out += [f"{arxiv_id}, page {page}" + (f" ({extra} left/right switches)" if key.startswith("col") else ""),
-                "", "```text", body, "```", ""]
+        arxiv_id, page, _, body = ex[0], ex[1], ex[2], ex[3]
+        shown = short_example(key, body.splitlines())
+        out.append(f"- **{text}** ({arxiv_id}, p.{page}): `{' / '.join(shown)}`")
+
     out.append(END)
     return "\n".join(out) + "\n"
+
+
+def short_example(key: str, lines: list[str]) -> list[str]:
+    """Pick at most two short lines (each cut to 80 characters) that show the problem."""
+    lines = [ln for ln in lines if ln.strip()]
+    picks = lines[:2]
+    if key == "col_ok":  # last left-column line + first right-column line
+        cut = next((i for i, ln in enumerate(lines) if ln.startswith("R ")), None)
+        if cut:
+            picks = lines[cut - 1: cut + 1]
+    elif key == "equation":
+        cut = next((i for i, ln in enumerate(lines) if any(ch in ln for ch in EQ_LOOKALIKES)), 0)
+        picks = lines[cut: cut + 2]
+    elif key == "table":
+        cut = next((i for i in range(len(lines) - 1)
+                    if re.fullmatch(r"[\d.]+", lines[i]) and re.fullmatch(r"[\d.]+", lines[i + 1]) and "." in lines[i + 1]), 0)
+        picks = lines[cut: cut + 2]
+    elif key == "caption":
+        cut = next((i for i, ln in enumerate(lines) if CAPTION_RE.match(ln)), 0)
+        picks = lines[cut: cut + 2]
+    elif key == "one_word":
+        cut = next((i for i in range(len(lines) - 1)
+                    if re.fullmatch(r"[A-Za-z]+", lines[i]) and re.fullmatch(r"[A-Za-z]+", lines[i + 1])), 0)
+        picks = lines[cut: cut + 2]
+    return [ln[:80] for ln in picks]
 
 
 def write_structure(metrics: list[dict]) -> None:
