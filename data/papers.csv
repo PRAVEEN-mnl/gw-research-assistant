@@ -1,0 +1,43 @@
+arxiv_id,short_name,why_included
+1811.12907,GWTC-1,First LVK catalogue (O1+O2): 11 confident events; baseline event table and source parameters.
+2010.14527,GWTC-2,O3a catalogue: 39 new candidates; large jump in sample size and new source classes.
+2108.01045,GWTC-2.1,Deep extended O3a catalogue: reanalysis with updated pipelines and p_astro; tests answers that changed between catalogue versions.
+2111.03606,GWTC-3,O3b catalogue and cumulative GWTC-3 sample (90 candidates); the main reference for most event-level questions.
+2508.18082,GWTC-4.0,First O4a catalogue; tests whether the system distinguishes newer from older results.
+2508.18081,GWTC-4.0-methods,Methods companion to GWTC-4.0: how O4a candidates were searched for and characterised.
+2302.03676,GWOSC-O3-open-data,Open-data release of O3: data products, data quality flags and how the strain data are published.
+1602.03837,GW150914-observation,First direct detection of GWs and first binary black hole merger.
+1602.03840,GW150914-properties,Full parameter estimation for GW150914 (masses, spins, distance, sky location).
+1602.03841,GW150914-tests-of-GR,First strong-field tests of general relativity with a GW signal.
+1602.03846,GW150914-astro-implications,Astrophysical implications for stellar-mass binary black hole formation.
+1602.03839,GW150914-search,How GW150914 was found by the matched-filter searches; significance estimation (connects events to pipelines).
+1710.05832,GW170817-observation,First binary neutron star inspiral detection.
+1710.05833,GW170817-multimessenger,Multi-messenger observations of GW170817 across the EM spectrum.
+1710.05834,GW170817-GRB170817A,GW170817 + GRB 170817A: speed of gravity and joint GW/gamma-ray constraints.
+1710.05835,GW170817-H0,First standard-siren measurement of the Hubble constant.
+1805.11579,GW170817-properties,Improved source properties of GW170817 (masses, spins, tidal deformability).
+1805.11581,GW170817-EoS,Neutron star radius and equation-of-state constraints from GW170817.
+2001.01761,GW190425,Second BNS detection with unusually high total mass.
+2006.12611,GW190814,Highly asymmetric merger with a 2.6 Msun mass-gap companion.
+2009.01075,GW190521,Most massive O3a event; remnant in the intermediate-mass black hole range.
+2404.04248,GW230529,O4 event with a primary in the lower mass gap; recent paper outside GWTC-3.
+1811.12940,GWTC-1-populations,Binary black hole population properties from O1+O2 (rates and mass distribution).
+2010.14533,GWTC-2-populations,Population properties of compact objects from GWTC-2.
+2111.03634,GWTC-3-populations,Population of merging compact binaries from GWTC-3 (mass spectrum features, spins, rates).
+2111.03604,GWTC-3-cosmology,Constraints on cosmic expansion (H0) using GWTC-3 dark and bright sirens.
+2112.06861,GWTC-3-tests-of-GR,Tests of general relativity with GWTC-3 events.
+2101.12130,O3-stochastic-isotropic,Upper limits on the isotropic stochastic GW background from O1-O3.
+1508.02357,PyCBC-search,Description of the PyCBC matched-filter search for compact binary coalescences.
+1705.01513,PyCBC-sensitivity,Understanding and improving PyCBC sensitivity (signal-consistency tests and ranking statistic).
+1805.11174,PyCBC-Live,Low-latency PyCBC Live search used for rapid alerts.
+2403.10439,PyCBC-KDE-ranking,Optimized PyCBC search for a binary black hole population in O3 data (owner states: KDE-based ranking statistic); project owner is an author.
+gr-qc/0405045,Allen-chisq,The chi-squared signal-consistency test used by matched-filter searches.
+1604.04324,GstLAL-framework,GstLAL analysis framework for prompt discovery of compact binary mergers.
+1901.08580,GstLAL-O2,The GstLAL search analysis methods for O2.
+1411.4547,Advanced-LIGO,Design of the Advanced LIGO detectors.
+1408.3978,Advanced-Virgo,Design of the Advanced Virgo detector.
+2005.05574,KAGRA-overview,Overview of KAGRA detector design and construction.
+1908.11170,Detector-noise-guide,Guide to LIGO-Virgo detector noise and extraction of transient GW signals (tutorial-style).
+2008.01301,aLIGO-O3-sensitivity,Sensitivity and performance of the Advanced LIGO detectors in O3.
+1602.03844,GW150914-transient-noise,Characterisation of transient noise (glitches) relevant to GW150914.
+2101.11673,LIGO-O3-detchar,LIGO detector characterisation in the second and third observing runs.
