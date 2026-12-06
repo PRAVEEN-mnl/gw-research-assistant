@@ -1,31 +1,230 @@
 # Design decisions
 
-Status of every entry below: **proposed, not decided.** Only the project owner decides.
-The full list of decisions (chunking, embeddings, vector store, LLM, retrieval depth,
-metrics) is drafted at step 1, point 6. The entries here were added earlier because
-they came up while looking at the extracted text.
+**Status of every entry below: proposed, not decided.** Only the project owner decides.
+Each entry lists 2-3 options with trade-offs; where I lean towards one, it is a suggestion
+and says why. Nothing here has been implemented except where noted.
+
+Model facts (sizes, context lengths, prices) are from memory unless stated and must be
+checked on the model cards / provider pages before a decision.
+
+## Facts from our data that drive these decisions
+
+Measured on the 42 downloaded papers (see `docs/data_notes.md`):
+
+| Fact | Value |
+|---|---|
+| Corpus | 1,436 pages, 6.36 million characters, average 4,430 characters per PDF page |
+| Reference-list and author-list pages | 36 % of the characters; the rest is 4.07 million characters (64 %) |
+| Number of chunks, estimated from the 4.07 M characters | about 5,800 (800-character chunks), 3,300 (1,500), 1,600 (3,000) |
+| Rough token count | about 4 characters per token for English prose, probably fewer for equation-heavy text: roughly 1 million tokens of body text |
+| Known extraction damage | tables lose structure; equation symbols garbled (`þ` for `+`, `¼` for `=`); figure content is absent |
+| Machine | 8 GB RAM, so no large local models; several thousand short vectors are trivial for memory |
+
+Consequence: the index is small. Speed and memory are not the hard part; **retrieval quality
+and answer faithfulness are.**
+
+## Decisions
+
+| ID | Decision | Depends on |
+|---|---|---|
+| D-text-source | PDF text, LaTeX source, or both | owner's question mix |
+| D-clean | Which pages and lines to exclude or clean | `docs/data_notes.md` |
+| D-chunk | Chunk size, overlap, page handling | D-clean, D-embed |
+| D-embed | Embedding model | D-chunk |
+| D-store | Vector store | D-embed |
+| D-retrieve | Retrieval method and number of chunks k | D-chunk, D-embed |
+| D-llm | Answer-generating model (and judge) | budget |
+| D-metrics | Metrics, pass/fail thresholds, dev/test split | the written questions |
+
+---
 
 ## D-text-source: where the text of each paper comes from
 
-Context: PDF extraction (see `docs/data_notes.md`) loses table structure, garbles
-equation symbols (`þ` for `+`, `¼` for `=`), and leaves 36 % of the text as reference and
-author-list pages. arXiv usually also offers the paper's LaTeX source, which could give
-cleaner equations and tables.
+Context: PDF extraction loses table structure, garbles equation symbols and leaves
+36 % of the text as reference and author-list pages. arXiv usually also offers the paper's
+LaTeX source, which could give cleaner equations and tables.
 
 | Option | What it means | Advantages | Disadvantages |
 |---|---|---|---|
-| A. PDF text only (current) | Keep PyMuPDF extraction for all papers; clean up with rules (drop headers, reference and author pages). | One pipeline, already working. Page numbers are real PDF pages, which the evaluation template (`source_page`) relies on. | Tables and equations stay damaged; number questions answered from tables or equations are at risk. |
-| B. LaTeX source for all papers | Download each paper's source package from arXiv and convert the LaTeX to text. | Clean equations (kept as LaTeX) and tables with rows and columns; reference list, authors and sections are explicit in the source, so exclusion is precise. | Source is usually but not always available (to be checked per paper, not yet checked). LVK papers are multi-file with custom macros, so conversion needs work and will have its own errors. **No PDF page numbers**, so citations by page need a mapping back to the PDF. A second pipeline to maintain, plus extra downloads (larger files). The source can differ from the PDF version we cite. |
-| C. Hybrid | PDF text by default; LaTeX source only for papers where equations or tables matter (for example the GWTC catalogues and population papers). | Effort goes where it helps most; fewer papers to convert. | Two pipelines and two kinds of text in one index; mixed page-number handling; need a rule for which papers use which. |
+| A. PDF text only (current) | Keep PyMuPDF extraction for all papers; clean with rules. | One pipeline, already working. Page numbers are real PDF pages, which the evaluation template (`source_page`) relies on. | Tables and equations stay damaged; number questions answered from tables or equations are at risk. |
+| B. LaTeX source for all papers | Download each paper's source package from arXiv and convert the LaTeX to text. | Clean equations (kept as LaTeX) and tables with rows and columns; reference list, authors and sections are explicit, so exclusion is precise. | Source is usually but not always available (not yet checked per paper). LVK papers are multi-file with custom macros, so conversion needs work and has its own errors. **No PDF page numbers**, so citing by page needs a mapping back to the PDF. A second pipeline to maintain; larger downloads; the source can differ from the PDF version we cite. |
+| C. Hybrid | PDF text by default; LaTeX source only for papers where equations or tables matter (for example the GWTC catalogues and population papers). | Effort goes where it helps most. | Two pipelines and two kinds of text in one index; mixed page-number handling; a rule is needed for which papers use which. |
 
-Questions to settle first (not yet investigated): for which of the 42 papers is source
-available; how well a converter handles one catalogue paper and one population paper;
-whether evaluation answers need page numbers or a section/table number is enough.
+To settle first (not yet investigated): for which of the 42 papers source is available; how
+well a converter handles one catalogue and one population paper; whether evaluation answers
+need page numbers or a table/section number is enough. Suggestion: no decision before the
+evaluation questions are written, because the share of questions that depend on tables and
+equations tells us how much this matters.
 
-Not implemented. No decision before the evaluation questions are written, because the
-question mix (how many depend on tables and equations) tells us how much this matters.
+Status: proposed, not decided. Not implemented.
+
+## D-clean: what to exclude or clean before chunking
+
+Context: from `docs/data_notes.md`: reference and author-list pages are 36 % of the text and
+carry no scientific content; running headers repeat in 14 of the 42 papers, bare page-number lines
+appear in 28, and the paper's own arXiv stamp in 29.
+
+| Option | What it means | Advantages | Disadvantages |
+|---|---|---|---|
+| A. Keep everything | Index all extracted text as is. | Nothing lost; simplest. | Retrieval can return author names or citation lists; headers add noise to every chunk. About a third of the vectors would be useless. |
+| B. Drop reference and author pages | Use `data/processed/structure.csv` page ranges; keep the rest raw. | Removes about a third of the text with a few lines of code. | Page-level boundaries: a boundary page can also contain body text, which would be lost; acknowledgements not handled; questions about "who are the authors" or "what does reference [45] say" become unanswerable (could be intended: put them in the `unanswerable` set). |
+| C. B plus line-level cleaning | Also remove repeated header/footer lines, page numbers and the arXiv stamp. | Cleaner chunks. | More rules to maintain and test; risk of deleting real text; needs its own check. |
+
+Suggestion: B, then measure whether C is needed. A useful experiment later: run the same
+questions with A and B and report the difference, which also shows the effect honestly.
+
+Status: proposed, not decided.
+
+## D-chunk: chunk size, overlap and page handling
+
+Context: about 4.07 M characters of body text; `source_page` in the evaluation needs each chunk
+to know its page(s); the embedding model has a maximum input length (D-embed).
+
+Size and overlap (characters; about 4 characters per token):
+
+| Option | Size / overlap | Chunks (est.) | Advantages | Disadvantages |
+|---|---|---|---|---|
+| A. Small | about 800 / 100 (about 200 tokens) | 5,800 | Precise matches; short context per retrieved chunk; fits every embedding model. | Splits equations, tables and arguments; needs a larger k; a number and its unit or caveat can end up in different chunks. |
+| B. Medium | about 1,500 / 250 (about 400 tokens) | 3,300 | Usually the best balance between precision and context. | Close to the limit of some small embedding models. |
+| C. Large | about 3,000 / 450 (about 750 tokens) or one chunk per page (about 4,400) | 1,600 | Keeps tables and derivations together; exact page. | Exceeds the input limit of many small embedding models (text beyond it is cut, silently); one vector for several topics; more noise sent to the LLM. |
+
+Page handling (separate choice):
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| Chunks never cross a page boundary | `source_page` is exact; easy to check quotes with `gw_rag.check_quotes`. | Sentences that continue on the next page are cut. |
+| Chunks may cross pages, storing first and last page | No cut sentences. | Page of a quote is ambiguous; checks and metrics need a rule. |
+
+Suggestion: do not fix the size by argument. Test A, B and C on the written questions
+(retrieval metrics only, no LLM needed), and choose with the data. Chunk within pages first,
+for exact citations.
+
+Status: proposed, not decided.
+
+## D-embed: embedding model
+
+Context: general-purpose text embedders are not trained on gravitational-wave jargon, so
+exact terms (event names like GW190814, symbols) may be weakly represented; this is a reason
+to look at keyword search too (D-retrieve). Several thousand chunks embed in minutes on a CPU.
+
+| Option | Example models (verify on model cards) | Advantages | Disadvantages |
+|---|---|---|---|
+| A. Small local | `all-MiniLM-L6-v2` (384-d; input limit about 256 tokens), `bge-small-en-v1.5` (384-d, about 512 tokens) | Free, offline, reproducible; fast on an 8 GB laptop; text never leaves the machine. | Shorter input limit for some (limits chunk size); lower quality on technical text than larger models. |
+| B. Larger local | `bge-base-en-v1.5` or similar (768-d, about 110 M parameters) | Better quality; still local; fits in 8 GB; the corpus is small enough to embed once. | Slower; bigger files; still general-domain. |
+| C. Hosted API | a provider's embedding model | Typically the strongest quality, long inputs. | Per-token cost; needs network and a key; text is sent to a third party (the papers are public, but the eval questions are not); the provider can change or retire the model, which hurts reproducibility; needs `.env` handling. |
+
+Suggestion: embed the same chunks with one small local and, if budget allows, one API model,
+and compare retrieval hit rate on your questions. The corpus is small, so this is cheap.
+
+Status: proposed, not decided.
+
+## D-store: vector store
+
+Context: a few thousand vectors of a few hundred dimensions are a few megabytes in total.
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| A. In-memory NumPy, saved as files | No dependency; exact (brute-force) search, so no approximation error; easy to test; fast at this size. | Metadata filtering (by paper, year) written by hand; not how larger systems look. |
+| B. Embedded database (Chroma, LanceDB or SQLite-based) | Persistent; metadata filters built in; closer to what a client would run. | An extra dependency and API to learn; one more thing that can break. |
+| C. FAISS library | Standard, fast, supports approximate indexes. | Approximation brings no benefit at this size; metadata handled separately; install can be fiddly. |
+
+Suggestion: A, because at this size every option has the same retrieval quality and A is the
+simplest to explain and test. Revisit only if the corpus grows by orders of magnitude.
+
+Status: proposed, not decided.
+
+## D-retrieve: retrieval method and number of chunks (k)
+
+Context: some questions need several papers (multi-paper) or a precise name or number
+(keyword-like); others are conceptual.
+
+Method:
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| A. Dense (embedding) search only | Simplest; handles paraphrases. | Weak on exact tokens such as event names, numbers and symbols. |
+| B. Keyword search (BM25) only | Excellent for exact names/numbers; no model. | Misses paraphrases. |
+| C. Hybrid (merge A and B) | Usually the most robust. | Two indexes and a merging rule to explain and tune. |
+
+Number of retrieved chunks k (sent to the LLM):
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| k = 3 | Cheap, little noise. | Misses multi-passage and multi-paper answers. |
+| k = 5 | Common default. | May still miss multi-paper questions. |
+| k = 10 | Better recall; covers comparisons. | More cost and latency; irrelevant chunks can distract the model and hurt faithfulness. |
+
+Suggestion: treat k and the method as parameters and report a sweep (hit rate at k = 1, 3, 5,
+10) on the development questions (see D-metrics) before choosing one value.
+
+Status: proposed, not decided.
+
+## D-llm: model that writes the answers (and the judge)
+
+Context: rule 7 excludes large local models. Models available through the Anthropic API
+(IDs as listed for this environment; check pricing and limits before deciding):
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| A. Small, fast hosted model (`claude-haiku-5-5`) | Lowest cost and latency; plenty for answering from supplied passages. | May be weaker at multi-paper reasoning and at saying "not in the sources". |
+| B. Mid-size hosted model (`claude-sonnet-5-5`) | Good balance of quality and cost. | Higher cost per question than A. |
+| C. Largest hosted model (`claude-opus-5-5`) | Strongest reasoning. | Highest cost and latency; may be unnecessary when the answer is in the passages. |
+| (Local small model, 3 billion parameters or fewer, quantised) | Free and offline; possible as a baseline. | Expected to be weak at faithful, cited scientific answers; not suggested as the main option. |
+
+Also decide the **judge** used to grade answers (see D-metrics). Suggestion: use a model that is
+at least as strong as the answerer and is not the same as the one being judged, and check it
+against your own grades on a subset before trusting it.
+
+Status: proposed, not decided.
+
+## D-metrics: what we measure, pass/fail thresholds, and how we avoid fooling ourselves
+
+Context: the goal is an honest evaluation. You will write the questions
+(`eval/questions.jsonl`, checked with `gw_rag.check_quotes`).
+
+Metrics (each pairs a definition with a way to measure it):
+
+| Area | Metric | How |
+|---|---|---|
+| Retrieval | **Hit rate at k**: share of questions where a retrieved chunk is from the right paper and page (and contains the source quote) | automatic, no LLM |
+| Retrieval | **Mean reciprocal rank**, and for multi-paper questions the share of required papers retrieved | automatic |
+| Answer correctness | number questions: numeric match within a tolerance you set; other types: graded by you or a judge model against the reference answer | automatic / manual / LLM judge |
+| Faithfulness | share of statements in the answer supported by the retrieved chunks; and citation accuracy (does the cited page support the claim) | manual on a sample, plus LLM judge checked against it |
+| Unanswerable questions | share where the system declines, and share where it invents an answer | automatic after labelling |
+| Cost and speed | tokens and money per question; median and 95th-percentile latency | logged |
+
+Grading options for correctness and faithfulness: (A) you grade everything: most trustworthy, most work;
+(B) a judge model grades everything: scalable, but can be biased towards its own style and
+must be validated; (C) you grade a random sample (say 30 %) and the judge the rest, reporting
+their agreement. Suggestion: C, and report the agreement openly.
+
+Pass/fail thresholds. **Illustrative starting points only, to be set by you before seeing any
+results** (setting them afterwards would make the pass/fail meaningless):
+
+| Metric | Possible threshold |
+|---|---|
+| Hit rate at 5 | at least 80 % |
+| Answer correctness | at least 70 % overall; reported separately per question type |
+| Faithfulness | at least 90 % of statements supported |
+| Unanswerable handled correctly | at least 80 % |
+| Latency (95th percentile) | at most 10 seconds |
+| Cost | at most a budget per question that you choose |
+
+Sample size matters: with 50 questions a measured 80 % has a 95 % margin of about ±11
+percentage points; with 100 questions about ±8; with 200 about ±6 (normal approximation).
+Differences smaller than that between two configurations are noise. So report the interval,
+not only the percentage, and avoid claiming small gains.
+
+Development/test split: tune chunking, k and prompts on a **development set** (for example
+30-40 % of the questions) and report the final numbers once on the untouched **test set**.
+Otherwise the system is tuned to the very questions it is scored on. Write the questions so
+that the split can be done by paper and by type.
+
+Status: proposed, not decided.
 
 ## Change log
 
 - 2026-12-03: file created (placeholder).
 - 2026-12-06: added D-text-source (options A/B/C), all proposed.
+- 2026-12-06: first full draft (step 1, point 6): added corpus facts and entries D-clean,
+  D-chunk, D-embed, D-store, D-retrieve, D-llm, D-metrics; everything proposed, nothing decided.
