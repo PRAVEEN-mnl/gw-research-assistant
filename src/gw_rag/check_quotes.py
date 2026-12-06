@@ -148,15 +148,19 @@ def check_file(questions_path: Path, processed_dir: Path) -> list[Result]:
     return results
 
 
-def main(argv: list[str]) -> int:
-    path = Path(argv[1]) if len(argv) > 1 else QUESTIONS
-    results = check_file(path, PROCESSED_DIR)
+def report(results: list[Result]) -> int:
+    """Print one line per check and a summary. Returns 0 if all passed, else 1."""
     for r in results:
         print(f"{'PASS' if r.passed else 'FAIL'}  {r.row_id:<12} {r.status:<20} {r.detail}")
     failed = [r for r in results if not r.passed]
     print(f"\n{len(results) - len(failed)} of {len(results)} checks passed"
           + (f"; failing rows: {', '.join(sorted({r.row_id for r in failed}))}" if failed else ""))
     return 1 if failed else 0
+
+
+def main(argv: list[str]) -> int:
+    path = Path(argv[1]) if len(argv) > 1 else QUESTIONS
+    return report(check_file(path, PROCESSED_DIR))
 
 
 if __name__ == "__main__":

@@ -25,3 +25,21 @@ the format and must be deleted before any evaluation run.
   Where the extraction is damaged (see `docs/data_notes.md`: equations, tables), pick a nearby sentence
   or say so in a note; the quote exists so that retrieval can be checked automatically.
 - Write each question so that it makes sense without seeing the paper (no "in this paper...").
+
+## Writing the questions in a spreadsheet
+
+Keep your questions in `eval/questions_draft.csv` (export as "CSV UTF-8", comma-separated, one header row
+with the 7 column names above). Then run:
+
+    python -m gw_rag.convert_questions
+
+This rewrites `questions.jsonl` from the draft (the draft is the master copy; edit the draft, never the
+`.jsonl`) and then runs the quote checker. It changes no question text, only spaces at the ends of cells.
+
+- Empty source cells become `null` (use this for `unanswerable`); `source_page` becomes a number.
+- Multi-paper rows (and comparisons across papers): separate the items with `;` in `source_arxiv_id`,
+  `source_page` and `source_quote`, in the same order, e.g. `1602.03837; 2111.03606` / `1; 5`.
+- A `;` that is part of a quote in such a row must be written `\;`. In single-paper rows a `;` in a quote
+  needs no escape.
+- If any row is malformed, nothing is written and every problem is listed with its spreadsheet row number.
+- The command exits with an error if any quote is not found in the extracted text.
