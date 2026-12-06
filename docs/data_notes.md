@@ -221,3 +221,58 @@ corrected versions, checked by hand on the pages named in this note, but they ar
 - **Figure caption: the caption text stays together, with the label on its own line.** (1811.12907, p.2): `FIG. 1. / Left: BNS range for each instrument during O2. The break at week 3 is for the 20`
 - **Text next to a table or figure extracted one word per line.** (1811.12907, p.2): `provide / parameter`
 <!-- END GENERATED -->
+
+<!-- BEGIN LATEX SOURCE (python -m gw_rag.latex_source) -->
+
+## LaTeX source availability (measured, nothing downloaded)
+
+Checked on 2026-12-06 with one HTTP HEAD request per paper to `https://arxiv.org/src/<id>` (headers only, at least 3 s apart). 42 papers: **29 offer a source package** (114.8 MB in total), 13 have no LaTeX source (arXiv serves only a PDF), 0 not offered, 0 errors.
+
+Limits: the packages were not opened, so "offered" does not prove that they contain usable `.tex` files, and the size is the whole package including figures, not the text alone. The file name shows the arXiv version the source belongs to.
+
+| arXiv ID | short_name | LaTeX source | size (MB) | file served |
+|---|---|---|---|---|
+| 1811.12907 | GWTC-1 | no LaTeX source (PDF only) | 6.97 | arXiv-1811.12907v3.pdf |
+| 2010.14527 | GWTC-2 | source package offered | 5.90 | arXiv-2010.14527v3.tar.gz |
+| 2108.01045 | GWTC-2.1 | source package offered | 3.35 | arXiv-2108.01045v2.tar.gz |
+| 2111.03606 | GWTC-3 | source package offered | 8.99 | arXiv-2111.03606v3.tar.gz |
+| 2508.18082 | GWTC-4.0 | no LaTeX source (PDF only) | 19.25 | arXiv-2508.18082v3.pdf |
+| 2508.18081 | GWTC-4.0-methods | no LaTeX source (PDF only) | 4.49 | arXiv-2508.18081v3.pdf |
+| 2302.03676 | GWOSC-O3-open-data | source package offered | 2.58 | arXiv-2302.03676v1.tar.gz |
+| 1602.03837 | GW150914-observation | no LaTeX source (PDF only) | 0.94 | arXiv-1602.03837v1.pdf |
+| 1602.03840 | GW150914-properties | no LaTeX source (PDF only) | 1.27 | arXiv-1602.03840v2.pdf |
+| 1602.03841 | GW150914-tests-of-GR | source package offered | 4.02 | arXiv-1602.03841v3.tar.gz |
+| 1602.03846 | GW150914-astro-implications | source package offered | 0.43 | arXiv-1602.03846v1.tar.gz |
+| 1602.03839 | GW150914-search | source package offered | 4.78 | arXiv-1602.03839v3.tar.gz |
+| 1710.05832 | GW170817-observation | no LaTeX source (PDF only) | 1.60 | arXiv-1710.05832v1.pdf |
+| 1710.05833 | GW170817-multimessenger | no LaTeX source (PDF only) | 3.27 | arXiv-1710.05833v2.pdf |
+| 1710.05834 | GW170817-GRB170817A | no LaTeX source (PDF only) | 2.13 | arXiv-1710.05834v2.pdf |
+| 1710.05835 | GW170817-H0 | source package offered | 0.15 | arXiv-1710.05835v1.tar.gz |
+| 1805.11579 | GW170817-properties | no LaTeX source (PDF only) | 3.84 | arXiv-1805.11579v3.pdf |
+| 1805.11581 | GW170817-EoS | source package offered | 1.06 | arXiv-1805.11581v2.tar.gz |
+| 2001.01761 | GW190425 | no LaTeX source (PDF only) | 8.30 | arXiv-2001.01761v3.pdf |
+| 2006.12611 | GW190814 | source package offered | 3.48 | arXiv-2006.12611v1.tar.gz |
+| 2009.01075 | GW190521 | no LaTeX source (PDF only) | 1.80 | arXiv-2009.01075v1.pdf |
+| 2404.04248 | GW230529 | source package offered | 2.62 | arXiv-2404.04248v3.tar.gz |
+| 1811.12940 | GWTC-1-populations | source package offered | 5.59 | arXiv-1811.12940v4.tar.gz |
+| 2010.14533 | GWTC-2-populations | source package offered | 8.68 | arXiv-2010.14533v2.tar.gz |
+| 2111.03634 | GWTC-3-populations | no LaTeX source (PDF only) | 11.44 | arXiv-2111.03634v5.pdf |
+| 2111.03604 | GWTC-3-cosmology | source package offered | 8.88 | arXiv-2111.03604v2.tar.gz |
+| 2112.06861 | GWTC-3-tests-of-GR | source package offered | 4.21 | arXiv-2112.06861v3.tar.gz |
+| 2101.12130 | O3-stochastic-isotropic | source package offered | 2.79 | arXiv-2101.12130v1.tar.gz |
+| 1508.02357 | PyCBC-search | source package offered | 2.39 | arXiv-1508.02357v3.tar.gz |
+| 1705.01513 | PyCBC-sensitivity | source package offered | 0.61 | arXiv-1705.01513v2.tar.gz |
+| 1805.11174 | PyCBC-Live | source package offered | 0.49 | arXiv-1805.11174v1.tar.gz |
+| 2403.10439 | PyCBC-KDE-ranking | source package offered | 3.59 | arXiv-2403.10439v3.tar.gz |
+| gr-qc/0405045 | Allen-chisq | source package offered | 0.08 | arXiv-gr-qc0405045v2.tar.gz |
+| 1604.04324 | GstLAL-framework | source package offered | 3.96 | arXiv-1604.04324v3.tar.gz |
+| 1901.08580 | GstLAL-O2 | source package offered | 2.99 | arXiv-1901.08580v1.tar.gz |
+| 1411.4547 | Advanced-LIGO | no LaTeX source (PDF only) | 2.88 | arXiv-1411.4547v1.pdf |
+| 1408.3978 | Advanced-Virgo | source package offered | 9.21 | arXiv-1408.3978v3.tar.gz |
+| 2005.05574 | KAGRA-overview | source package offered | 2.46 | arXiv-2005.05574v2.tar.gz |
+| 1908.11170 | Detector-noise-guide | source package offered | 6.18 | arXiv-1908.11170v3.tar.gz |
+| 2008.01301 | aLIGO-O3-sensitivity | source package offered | 4.17 | arXiv-2008.01301v2.tar.gz |
+| 1602.03844 | GW150914-transient-noise | source package offered | 4.06 | arXiv-1602.03844v3.tar.gz |
+| 2101.11673 | LIGO-O3-detchar | source package offered | 7.07 | arXiv-2101.11673v3.tar.gz |
+
+<!-- END LATEX SOURCE -->
