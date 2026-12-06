@@ -30,7 +30,7 @@ arxiv_id,short_name,why_included
 1508.02357,PyCBC-search,Description of the PyCBC matched-filter search for compact binary coalescences.
 1705.01513,PyCBC-sensitivity,Understanding and improving PyCBC sensitivity (signal-consistency tests and ranking statistic).
 1805.11174,PyCBC-Live,Low-latency PyCBC Live search used for rapid alerts.
-2403.10439,PyCBC-KDE-ranking,Optimized PyCBC search for a binary black hole population in O3 data (owner states: KDE-based ranking statistic); project owner is an author.
+2403.10439,PyCBC-KDE-ranking,Optimized PyCBC search for a binary black hole population in O3 data (Phys. Rev. D 110, 043036, 2024; per arXiv metadata); project owner is an author and describes it as the awKDE ranking statistic paper.
 gr-qc/0405045,Allen-chisq,The chi-squared signal-consistency test used by matched-filter searches.
 1604.04324,GstLAL-framework,GstLAL analysis framework for prompt discovery of compact binary mergers.
 1901.08580,GstLAL-O2,The GstLAL search analysis methods for O2.
