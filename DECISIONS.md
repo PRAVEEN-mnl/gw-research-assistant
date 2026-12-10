@@ -180,6 +180,12 @@ hit@10 from 5 to 7, while smaller chunks (B) did not help the page-level hit rat
 experiments"). The owner's decision, not a result that hybrid is clearly best: page-level hit@5 is still only 5 of 19, and BM25 alone was as
 good or better at page level on this small sample. Dense-only stays available for comparison (`gw_rag.retrieval`).
 
+**Retrieval v1.1 (owner, 2026-12-10, after experiment C): adopt hybrid search followed by cross-encoder reranking
+(`cross-encoder/ms-marco-MiniLM-L-6-v2`) of the top results.** Reason: on dev, page@1 went from 1 to 7 of 19 and MRR from 0.15 to 0.39
+(experiment C, pool of 30), at the cost of about 8.6 s per question for the search on the laptop CPU. **Still open: the size of the pool
+that is reranked** (10, 15, 30 or 50); it is chosen from the speed/quality sweep below. Until the owner chooses it, the evaluation
+script's default stays plain hybrid (v1); the reranker is run explicitly through `gw_rag.experiments`.
+
 ## D-llm: model that writes the answers (and the judge)
 
 Context: rule 7 excludes large local models. Models available through the Anthropic API
@@ -367,3 +373,4 @@ no model answers, `test.jsonl` untouched. Search time per question excludes load
   chunks) measured on dev and recorded above; nothing decided.
 - 2026-12-10: owner chose hybrid (RRF, k = 60) on the 1,600/200 chunks as retrieval v1; the evaluation script defaults to it.
 - 2026-12-10: experiment C (cross-encoder rerank of the hybrid top 30) measured on dev and recorded above; not decided.
+- 2026-12-10: owner adopted hybrid + cross-encoder rerank as retrieval v1.1; pool size still to be chosen (sweep 10/15/30/50).
