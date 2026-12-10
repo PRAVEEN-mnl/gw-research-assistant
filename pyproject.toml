@@ -10,7 +10,16 @@ readme = "README.md"
 requires-python = ">=3.11"
 # Runtime dependencies are added only when a step needs them
 # (PyMuPDF is used for PDF text extraction).
-dependencies = ["pymupdf>=1.24"]
+dependencies = [
+    "pymupdf>=1.24",
+    "numpy>=1.26",
+    "sentence-transformers>=3.0",  # embedding model bge-small-en-v1.5
+    "anthropic>=0.40",             # Claude Haiku for the answers
+]
+# PyTorch (pulled in by sentence-transformers) must be installed from the CPU index BEFORE the line
+# above is resolved, otherwise pip fetches the large CUDA build (not needed on this 8 GB laptop):
+#     pip install torch --index-url https://download.pytorch.org/whl/cpu
+#     pip install -e ".[dev]"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

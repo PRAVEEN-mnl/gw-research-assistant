@@ -233,6 +233,20 @@ Decided 2026-12-10 (owner): the 60 questions are split into 20 dev and 40 test, 
 question type with the fixed seed 20261210 (method in `eval/README.md`, code in
 `gw_rag.split_questions`). The metrics and thresholds above are still proposed, not decided.
 
+## Known limitations of baseline v1
+
+Recorded so that the results are read with them in mind (found 2026-12-10, before any evaluation run).
+
+- **Chunks over the embedding limit (owner chose to embed as is).** 290 of the 3,246 chunks (8.9 %) are longer than
+  `bge-small-en-v1.5`'s 512 tokens, so the model silently ignores the end of each (a typical one keeps about 67 % of its
+  text, the worst under half). They come from tables and number-heavy pages (mainly 2508.18082, 1710.05833, 2508.18081,
+  2111.03606), where a token covers only about 2 characters. Checked on the 19 answerable dev questions: no chunk on
+  a source page is over the limit (the quotes are not in any cut-off part).
+- **Source pages removed as "author list".** The author-list detection works on whole pages, and some of those pages also
+  hold body text. 5 of the 19 answerable dev passages (q010, q034, q042, q070, q073) lie on a page that
+  baseline v1 drops (title/abstract pages 2111.03606 p.1, 2108.01045 p.1, 2302.03676 p.1, and 2001.01761 p.6, 1901.08580 p.1), so no chunk
+  of that page exists and retrieval cannot find them. This caps retrieval hit rate on dev at 14 of 19 until D-clean is revisited.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -249,3 +263,4 @@ question type with the fixed seed 20261210 (method in `eval/README.md`, code in
   chunks of about 1,600 characters with 200 overlap; top-5 retrieval; `claude-haiku-5-5` for answers.
   Same day: chunks within one page; dense search only; temperature 0; owner grades non-number dev answers;
   numbers correct within 2 %; no thresholds for the baseline; CPU-only PyTorch.
+- 2026-12-10: recorded the over-limit chunks and the dropped mixed pages as known limitations of baseline v1.
