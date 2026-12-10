@@ -258,6 +258,59 @@ Recorded so that the results are read with them in mind (found 2026-12-10, befor
   answerable dev passages' pages, which would have capped dev hit rate at 14 of 19. After the fix every dev source page has chunks.
   For q010, q034 and q042 (quote ends in the author initial "R.") only the page-level hit is possible, not the strict quote test.
 
+## Retrieval diagnostics and experiments on dev (2026-12-10; measurements only, nothing decided)
+
+First dev measurement of the baseline (dense, 1,600/200): page-level hit@5 = 4 of 19 answerable questions, so before changing
+anything the system was checked for faults, and then two changes were measured separately. Only `eval/dev.jsonl` was used (19
+answerable questions, 22 passages; `test.jsonl` untouched). No model answers were generated (no API key yet). Small sample: a
+difference of 1-2 questions out of 19 is noise.
+
+**Checks that the system is correct (all passed):**
+- `embeddings.npy` and `chunks.jsonl` both have 3,301 rows in the same order (40 random chunks re-embedded matched their stored
+  vectors to cosine 1.0000), the file is from the latest rebuild, vectors are normalised, the query prefix is used on questions only.
+- String match: for 19 of the 22 dev passages the chunk containing the quote (checker normalisation) has the stored paper and page
+  equal to `source_page` (0 mismatches, no page-numbering bug). The other 3 (q010, q034, q042) quotes end in the author initial "R.",
+  which is stripped with the author lines; the raw PDF extraction has them on the stated page.
+- BM25 self-test (quote as query): the quote's chunk is at rank 1 for 13 of 19 passages, rank 2 for 5, rank 4 for 1. It always
+  contains every query word; what outranks it is another chunk with nearly all the same words (sibling papers, later pages).
+
+**Dense self-test (quote as query): weak, not a bug.** The quote's chunk is at rank 1 for only 4 of 19 passages; 8 passages rank
+below 100. In those 8 the quote is NOT cut off (chunks are 361-412 tokens, quote at tokens 35-264); the quote's own chunk scores
+0.58-0.71 cosine, the top chunk 0.73-0.80; the query prefix makes no consistent difference (helps 2, hurts 5, one tie-like). Likely
+reason (not proven): a 13-47 token sentence is a small part of a 360-410 token chunk, and first-page chunks also hold titles, authors
+and boilerplate, so the chunk vector blends many topics.
+
+**Experiments** (hits out of 19; page level = right paper AND page in the top k, paper level = right paper in the top k;
+strict@5 also needs the quote inside the chunk; MRR at page level):
+
+| Setting | page@1 | page@5 | page@10 | paper@1 | paper@5 | paper@10 | strict@5 | MRR |
+|---|---|---|---|---|---|---|---|---|
+| **baseline**: dense, 1600/200 (3,301 chunks) | 1 | 4 | 5 | 7 | 11 | 15 | 3 | 0.11 |
+| **A**: hybrid (RRF, k = 60), 1600/200 | 1 | 5 | 7 | 7 | 16 | 17 | 4 | 0.15 |
+| **B**: dense, 800/100 (6,229 chunks) | 1 | 4 | 7 | 7 | 13 | 17 | 1 | 0.12 |
+| **B**: hybrid (RRF), 800/100 | 1 | 4 | 7 | 6 | 14 | 17 | 3 | 0.14 |
+| reference: BM25 only, 1600/200 | 3 | 6 | 8 | 5 | 15 | 17 | 5 | 0.22 |
+| reference: BM25 only, 800/100 | 1 | 7 | 8 | 4 | 13 | 15 | 3 | 0.19 |
+
+What the numbers show (and do not show):
+- **Finding the right paper improves with BM25 in the mix:** paper@5 11 -> 16 (A). That is the largest change in the table; the top-1 and
+  top-10 paper numbers move little.
+- **Finding the right page stays poor in every setting:** page@5 is 4-7 of 19 everywhere, and page@1 is 1-3. Hybrid search did not
+  beat BM25 alone at the page level (A page@5 5 vs BM25 6; MRR 0.15 vs 0.22), so adding the dense ranking did not help the exact
+  page on this sample.
+- **Smaller chunks (B)** raised dense page@10 (5 -> 7) and paper@5 (11 -> 13), but not page@1 or page@5, and strict@5 fell (3 -> 1),
+  probably because a quote is now more often split across two chunks (not checked). Hybrid on 800-character chunks was no better
+  than hybrid on 1,600.
+- Chunk counts and cost: B has 6,229 chunks (embedding took 33 minutes), 61 chunks (1.0 %) over 512 tokens (baseline 291, 8.8 %).
+- Caveats: 19 questions; most source pages are page 1 (title/abstract), whose chunks also carry title and author text; the
+  page-level metric counts a relevant chunk on a neighbouring page as a miss; the BM25 here is a simple own implementation
+  (lower-case words, no stemming, no stop words).
+- No setting was chosen. The baseline (dense, 1,600/200) stays the decided baseline v1; A and B are measurements for the owner
+  to decide on. The answer-quality effect of any setting has not been measured.
+
+Code: `gw_rag.bm25`, `gw_rag.retrieval` (dense / bm25 / hybrid, RRF), `gw_rag.experiments` (`python -m gw_rag.experiments`),
+`python -m gw_rag.chunk 800 100` and `python -m gw_rag.index chunks_800_100.jsonl` for experiment B.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -277,3 +330,5 @@ Recorded so that the results are read with them in mind (found 2026-12-10, befor
 - 2026-12-10: recorded the over-limit chunks and the dropped mixed pages as known limitations of baseline v1.
 - 2026-12-10: fixed the baseline cleaning rule (author-list pages are stripped of author/affiliation lines instead of dropped);
   recorded the bge query prefix; index rebuilt on 3,301 chunks.
+- 2026-12-10: retrieval diagnostics (system verified correct; dense self-test weak) and experiments A (hybrid) and B (800/100
+  chunks) measured on dev and recorded above; nothing decided.
