@@ -350,6 +350,33 @@ no model answers, `test.jsonl` untouched. Search time per question excludes load
 - **Not decided.** Retrieval v1 stays hybrid (A); whether to adopt C is the owner's decision (trade-off: much better page-level
   ranking, about 50 times slower retrieval). Code: `gw_rag.retrieval.Reranker`; `python -m gw_rag.experiments`.
 
+### Retrieval v1.1: speed/quality sweep over the reranked pool size (2026-12-10; measurement only)
+
+Hybrid search (1,600/200 chunks) gives the candidates; the top N are re-ordered by the cross-encoder (batch size 8, CPU, nothing
+else running; one warm-up call excluded from the timings). Same 19 answerable dev questions, no model answers, `test.jsonl` untouched.
+Command: `python -m gw_rag.experiments sweep`.
+
+| Pool N | page@1 | page@5 | page@10 | paper@1 | paper@5 | paper@10 | strict@5 | MRR | s/query median | s/query max |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (A: hybrid, no rerank) | 1 | 5 | 7 | 7 | 16 | 17 | 4 | 0.15 | 0.17 | 0.18 |
+| 10 | 5 | 6 | 7 | 9 | 15 | 17 | 5 | 0.28 | 2.63 | 2.98 |
+| 15 | 7 | 7 | 10 | 10 | 15 | 16 | 5 | 0.40 | 4.11 | 4.64 |
+| 30 | 7 | 7 | 10 | 10 | 15 | 17 | 5 | 0.39 | 8.23 | 9.32 |
+| 50 | 7 | 7 | 9 | 10 | 15 | 15 | 5 | 0.39 | 13.36 | 14.46 |
+
+Candidate pool recall (right page / right paper inside the hybrid top N, out of 19): N = 10: 7 / 17; N = 15: 10 / 18; N = 30: 12 / 18;
+N = 50: 12 / 18. A reranker cannot reach more than this.
+
+- Time grows in proportion to N (about 0.27 s per candidate chunk). A pool of 15 gives the same page-level hits at 1, 5 and 10 as a pool
+  of 30 (7 / 7 / 10) at half the time (4.1 s against 8.2 s). A pool of 50 is no better than 30 and slower (page@10 is 9, within noise of 10).
+  A pool of 10 is fastest (2.6 s) but loses page@1 (5 against 7) and page@10 (7 against 10), because the right page is inside the
+  hybrid top 10 for only 7 questions.
+- The earlier experiment C run (pool 30) measured 8.58 s median; this run 8.23 s for the same setting, so timings vary by a few percent from
+  run to run. Hit counts for pool 30 were identical (7 / 7 / 10, MRR 0.39 against 0.39).
+- Caveat: 19 questions. Differences of one question (for example paper@10 17 against 16 against 15) are noise; the page-level pattern
+  (10 loses, 15 = 30 = 50) is the only clear one. Answer quality and end-to-end time are not measured.
+- **Not decided: the pool size.** The evaluation default stays plain hybrid (v1) until the owner chooses N.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -374,3 +401,4 @@ no model answers, `test.jsonl` untouched. Search time per question excludes load
 - 2026-12-10: owner chose hybrid (RRF, k = 60) on the 1,600/200 chunks as retrieval v1; the evaluation script defaults to it.
 - 2026-12-10: experiment C (cross-encoder rerank of the hybrid top 30) measured on dev and recorded above; not decided.
 - 2026-12-10: owner adopted hybrid + cross-encoder rerank as retrieval v1.1; pool size still to be chosen (sweep 10/15/30/50).
+- 2026-12-10: reranking pool-size sweep (10/15/30/50) measured on dev and recorded; pool size not yet chosen.
