@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from gw_rag.index import QUERY_PREFIX, Index, embed_texts
-from gw_rag.retrieval import Retriever, rrf
+from gw_rag.retrieval import Reranker, Retriever, rrf
 
 
 def test_rrf_rewards_agreement_and_uses_k():
@@ -53,3 +53,29 @@ def test_hybrid_combines_both_rankings():
     # dense prefers the 'a' chunk (query starts with a); BM25 prefers the chunk with the rare word.
     hits = Retriever(make_index(), "hybrid").search("a gw190814", k=3)
     assert {h["chunk_id"] for h in hits[:2]} == {"x:p1:c0", "y:p1:c0"}
+
+
+class FakeCrossEncoder:
+    """Scores a (question, chunk text) pair by how many of the question's words the chunk has."""
+
+    def __init__(self):
+        self.calls = []
+
+    def predict(self, pairs, batch_size=8, show_progress_bar=False):
+        self.calls.append((len(pairs), batch_size))
+        return [len(set(q.lower().split()) & set(text.lower().split())) for q, text in pairs]
+
+
+def test_reranker_reorders_the_pool_and_uses_small_batches():
+    base = Retriever(make_index(), "dense")          # dense order for 'a ...': apple chunk first
+    cross = FakeCrossEncoder()
+    hits = Reranker(base, cross, pool=3, batch_size=2).search("a cherry gw190814 mass", k=2)
+    assert hits[0]["chunk_id"] == "y:p1:c0" and len(hits) == 2     # most shared words wins
+    assert cross.calls == [(3, 2)]                                  # all 3 candidates scored, batch size 2
+
+
+def test_reranker_with_no_candidates_returns_nothing():
+    class Empty:
+        def search(self, question, k):
+            return []
+    assert Reranker(Empty(), FakeCrossEncoder()).search("anything") == []

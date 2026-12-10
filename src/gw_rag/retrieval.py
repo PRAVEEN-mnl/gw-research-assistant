@@ -3,6 +3,8 @@
   dense  : cosine similarity of the question embedding with the chunk embeddings (the baseline)
   bm25   : keyword score (gw_rag.bm25)
   hybrid : reciprocal rank fusion (RRF) of the dense and the BM25 rankings
+  rerank : (experiment C) take the top 30 of another retriever and re-order them with a cross-encoder,
+           a small model that reads the question and one chunk together and scores how well the chunk answers it
 
 RRF gives every chunk the score  sum over rankings of 1 / (k + rank)  with k = 60 (the usual
 value) and sorts by that sum. It uses only ranks, so the two score scales never have to be
@@ -53,3 +55,27 @@ class Retriever:
         else:
             hits = rrf([ranking_from_scores(dense), ranking_from_scores(bm25, only_positive=True)])[:k]
         return [{**self.index.chunks[i], "score": score} for i, score in hits]
+
+
+CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+def load_cross_encoder(name: str = CROSS_ENCODER):
+    from sentence_transformers import CrossEncoder  # imported here: heavy, and not needed by the tests
+    return CrossEncoder(name, device="cpu", max_length=512)
+
+
+class Reranker:
+    """Re-orders the top `pool` results of `base` with a cross-encoder; same `search` interface as Retriever."""
+
+    def __init__(self, base: Retriever, cross_encoder, pool: int = 30, batch_size: int = 8):
+        self.base, self.cross_encoder, self.pool, self.batch_size = base, cross_encoder, pool, batch_size
+
+    def search(self, question: str, k: int = 5) -> list[dict]:
+        candidates = self.base.search(question, self.pool)
+        if not candidates:
+            return []
+        scores = self.cross_encoder.predict([(question, c["text"]) for c in candidates],
+                                            batch_size=self.batch_size, show_progress_bar=False)
+        order = sorted(range(len(candidates)), key=lambda i: (-float(scores[i]), i))  # ties keep the base order
+        return [{**candidates[i], "score": float(scores[i])} for i in order[:k]]

@@ -18,7 +18,8 @@ Also logged: tokens, retrieval and answer time per question.
 
 Usage (from the project root):
     python -m gw_rag.evaluate --retrieval-only     # no API key needed
-    python -m gw_rag.evaluate                      # retrieval + answers with Claude Haiku
+    python -m gw_rag.evaluate                      # retrieval v1 (hybrid) + answers with Claude Haiku
+    python -m gw_rag.evaluate --mode dense         # the dense-only baseline
 """
 
 import argparse
@@ -34,6 +35,7 @@ from pathlib import Path
 from gw_rag.answer import answer_question, load_api_key
 from gw_rag.check_quotes import normalize
 from gw_rag.download import ROOT
+from gw_rag.retrieval import MODES, Retriever
 
 DEV = ROOT / "eval" / "dev.jsonl"
 RESULTS_DIR = ROOT / "eval" / "results"
@@ -179,6 +181,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--retrieval-only", action="store_true", help="skip the model calls (no API key needed)")
     parser.add_argument("--questions", type=Path, default=DEV)
+    parser.add_argument("--mode", choices=MODES, default="hybrid",
+                        help="retrieval method; the default is retrieval v1 (hybrid, RRF k=60)")
     args = parser.parse_args(argv[1:])
     questions = load_questions(args.questions)
 
@@ -193,7 +197,7 @@ def main(argv: list[str]) -> int:
         client = anthropic.Anthropic(api_key=key)
 
     from gw_rag.index import Index
-    records = run(questions, Index.load(), client)
+    records = run(questions, Retriever(Index.load(), args.mode), client)
     RESULTS_DIR.mkdir(exist_ok=True)
     stem = "dev" if client else "dev_retrieval_only"
     (RESULTS_DIR / f"{stem}_results.jsonl").write_text(
