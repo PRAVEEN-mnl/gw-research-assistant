@@ -13,7 +13,8 @@ Reported for each setting, over the answerable dev questions (multi-paper needs 
 No model answers are involved. Never reads eval/test.jsonl.
 
 Usage (from the project root):
-    python -m gw_rag.experiments
+    python -m gw_rag.experiments          # baseline, A, B, C
+    python -m gw_rag.experiments sweep    # C with a reranked pool of 10, 15, 30 and 50 results
 """
 
 import json
@@ -72,18 +73,47 @@ def pool_recall(questions: list[dict], retriever, pool: int = 30) -> str:
             f"right paper for {sum(hit_at(r['paper_rank'], pool) for r in found)}")
 
 
-def table(rows: list[tuple[str, dict]]) -> str:
+def table(rows: list[tuple[str, dict]], show_max_seconds: bool = False) -> str:
     n = rows[0][1]["n"]
     head = f"{'setting':<34}" + "".join(f"{'page@' + str(k):>8}" for k in KS) + "".join(f"{'paper@' + str(k):>9}" for k in KS) \
-        + f"{'strict@5':>10}{'MRR':>6}{'s/query':>9}"
+        + f"{'strict@5':>10}{'MRR':>6}{'s/query':>9}" + (f"{'max s':>7}" if show_max_seconds else "")
     lines = [f"hits out of {n} answerable dev questions", head]
     for label, m in rows:
         lines.append(f"{label:<34}" + "".join(f"{m[f'page@{k}']:>8}" for k in KS) + "".join(f"{m[f'paper@{k}']:>9}" for k in KS)
-                     + f"{m['strict@5']:>10}{m['mrr']:>6.2f}{m['seconds_median']:>9.2f}")
+                     + f"{m['strict@5']:>10}{m['mrr']:>6.2f}{m['seconds_median']:>9.2f}"
+                     + (f"{m['seconds_max']:>7.2f}" if show_max_seconds else ""))
     return "\n".join(lines)
 
 
-def main() -> int:
+POOLS = (10, 15, 30, 50)
+
+
+def sweep() -> int:
+    """Experiment C with different pool sizes: speed against quality, 1,600/200 chunks, hybrid candidates."""
+    questions = load_questions(DEV)
+    model = load_model()
+    chunks = read_jsonl(chunks_path(1600, 200))
+    index = Index(chunks, np.load(embeddings_path(chunks_path(1600, 200))), model)
+    hybrid = Retriever(index, "hybrid", BM25([c["text"] for c in chunks]))
+    cross_encoder = load_cross_encoder()
+    cross_encoder.predict([("warm-up", "warm-up text")], show_progress_bar=False)  # first call is slower; keep it out of the timings
+    rows, pools = [], []
+    for pool in POOLS:
+        rows.append((f"C: rerank top {pool}", measure(questions, Reranker(hybrid, cross_encoder, pool=pool, batch_size=8))))
+        found = [r for r in (retrieval_result(q, hybrid.search(q["question"], pool)) for q in questions) if r]
+        pools.append(f"  top {pool:<3} of hybrid: right page inside for {sum(hit_at(r['page_rank'], pool) for r in found)} of "
+                     f"{len(found)}, right paper for {sum(hit_at(r['paper_rank'], pool) for r in found)}")
+    report = table(rows, show_max_seconds=True) + "\n\ncandidate pool recall (the most a reranker of that pool could reach):\n" + "\n".join(pools)
+    RESULTS_DIR.mkdir(exist_ok=True)
+    (RESULTS_DIR / "rerank_sweep_dev.txt").write_text(report + "\n", encoding="utf-8")
+    (RESULTS_DIR / "rerank_sweep_dev.json").write_text(json.dumps({l: m for l, m in rows}, indent=1), encoding="utf-8")
+    print(report)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "sweep":
+        return sweep()
     questions = load_questions(DEV)
     model = load_model()
     indexes, rows, pool_report = {}, [], ""
@@ -115,4 +145,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))
