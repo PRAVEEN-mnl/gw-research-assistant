@@ -31,3 +31,4 @@ data/processed/*
 # Evaluation questions: kept private until the final results are published
 eval/questions_draft.csv
 eval/questions.jsonl
+eval/gravitational_wave_rag_evaluation_questions_v2.xlsx
