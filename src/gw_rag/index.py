@@ -1,6 +1,6 @@
 """Embedding index for retrieval (baseline v1): bge-small-en-v1.5, exact cosine search.
 
-Build:  python -m gw_rag.index        (embeds data/processed/chunks.jsonl, a few minutes on a CPU)
+Build:  python -m gw_rag.index        (embeds data/processed/chunks.jsonl; 19 to 24 minutes on the 8 GB laptop CPU)
 Output: data/processed/embeddings.npy  (one row per chunk, same order as chunks.jsonl)
 
 Search is brute force: with a few thousand vectors one matrix product is exact and instant,

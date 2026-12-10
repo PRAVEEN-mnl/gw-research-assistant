@@ -1,9 +1,12 @@
 """Cut the extracted paper text into chunks for retrieval (baseline v1).
 
-Decisions (DECISIONS.md, baseline v1): reference and author-list pages are dropped (page
-ranges from data/processed/structure.csv); chunks are about 1,600 characters with 200
-characters of overlap; a chunk never crosses a page boundary, so every chunk has one exact
-PDF page that can be checked against `source_page` in the evaluation questions.
+Decisions (DECISIONS.md, baseline v1): reference-list pages are dropped; pages marked as
+author-list pages (page ranges from data/processed/structure.csv) are kept but stripped of
+author-name and affiliation lines, so a title/abstract page that also holds an author list
+keeps its title and abstract, while a pure author page becomes empty and is dropped. Chunks
+are about 1,600 characters with 200 characters of overlap; a chunk never crosses a page
+boundary, so every chunk has one exact PDF page that can be checked against `source_page`
+in the evaluation questions.
 
 Output: data/processed/chunks.jsonl, one chunk per line:
     {"chunk_id": "1602.03837:p3:c0", "arxiv_id": ..., "page": 3, "text": ...}
@@ -36,16 +39,54 @@ def parse_pages(cell: str) -> set[int]:
     return pages
 
 
-def excluded_pages(structure_file: Path = STRUCTURE_FILE) -> dict[str, set[int]]:
-    """arxiv_id -> set of reference-list and author-list page numbers to leave out."""
+def page_classes(structure_file: Path = STRUCTURE_FILE) -> dict[str, tuple[set[int], set[int]]]:
+    """arxiv_id -> (reference-list pages to drop, author-list pages to strip)."""
     result = {}
     with structure_file.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            pages = parse_pages(row["author_list_pages"])
+            refs = set()
             if row["refs_start"] and row["refs_end"]:
-                pages.update(range(int(row["refs_start"]), int(row["refs_end"]) + 1))
-            result[row["arxiv_id"]] = pages
+                refs = set(range(int(row["refs_start"]), int(row["refs_end"]) + 1))
+            result[row["arxiv_id"]] = (refs, parse_pages(row["author_list_pages"]) - refs)
     return result
+
+
+# Author lists come in several layouts: 'Abbott,1 T. D. Abbott,2' (name, comma, affiliation numbers),
+# 'P. Davis174,175aa, E. J. Daw176aa' (numbers glued to the name), or one name per line.
+_AUTHOR_ITEM = re.compile(r"[^\W\d_][^\W\d_.'’´`\-]*,\s?\d{1,3}\b")           # 'Abbott,1'
+_INITIALS_NAME = re.compile(r"(?:\b[A-Z]\.(?:-[A-Z]\.)?\s?){1,4}[A-Z][\w´`’'\-]+")  # 'T. D. Abbott', 'J.-D. Fournier'
+_ONE_NAME_LINE = re.compile(r"[,\d\s]*" + _INITIALS_NAME.pattern + r"(?:\s[A-Z][\w´`’'\-]+)?[\s,\d]*(?:aa)?[\s,\d]*")
+# An affiliation line starts with its number ('178 Whitman College, ...', '1Department of ...'),
+# or is a continuation line that names an institution, or ends with a country.
+_AFFIL_START = re.compile(r"^\s*\d{1,3}\s?[A-Z]")
+_INSTITUTION = re.compile(r"\b(University|Universit[aàäéy]\w*|Institut\w*|Department|Dipartimento|Laborator\w*|"
+                          r"Observator\w*|College|Academy|Cent(?:re|er)|INFN|INAF|CNRS|Max-Planck|Faculty)\b")
+_COUNTRY_END = re.compile(r",\s*(USA|UK|Italy|France|Germany|Japan|India|China|Netherlands|Australia|Canada|Spain|"
+                          r"Brazil|Poland|Hungary|Korea|Russia|Switzerland|Taiwan|Mexico|Ireland|Belgium|Portugal|"
+                          r"Greece|Norway|Denmark|Austria|Israel|Chile|Argentina|Singapore|Estonia|Czech Republic|"
+                          r"Slovakia|Serbia|Romania|Bulgaria|Croatia|Latvia|Lithuania|Thailand|Turkey|Scotland|"
+                          r"Wales|Montenegro|New Zealand|South Africa|Armenia|Georgia|Ukraine)\.?\s*$")
+# A stripped page is kept if it is the first page of the paper (the title may be all that is left)
+# with at least MIN_TITLE_CHARS, or any other page with at least MIN_MIXED_CHARS (title/abstract text).
+# Anything smaller is the left-over of a pure author page (running headers, stray lines) and is dropped.
+MIN_TITLE_CHARS = 60
+MIN_MIXED_CHARS = 400
+
+
+def is_author_or_affiliation_line(line: str) -> bool:
+    if len(_AUTHOR_ITEM.findall(line)) >= 2 or len(_INITIALS_NAME.findall(line)) >= 2:
+        return True
+    if len(line) < 60 and _ONE_NAME_LINE.fullmatch(line.strip()):
+        return True
+    if "," in line and (_AFFIL_START.match(line) or _INSTITUTION.search(line) or _COUNTRY_END.search(line)):
+        return True
+    return bool(re.match(r"^\s*arXiv:\S+", line))  # the arXiv stamp line is not content either
+
+
+def strip_author_lines(text: str, page_number: int) -> str:
+    """Remove author-name and affiliation lines; return '' if too little text is left (see above)."""
+    kept = "\n".join(line for line in text.split("\n") if not is_author_or_affiliation_line(line)).strip()
+    return kept if len(kept) >= (MIN_TITLE_CHARS if page_number == 1 else MIN_MIXED_CHARS) else ""
 
 
 def split_page(text: str, size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> list[str]:
@@ -71,24 +112,26 @@ def split_page(text: str, size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> lis
     return chunks
 
 
-def chunk_paper(arxiv_id: str, pages: list[dict], skip: set[int]) -> list[dict]:
-    """Chunks of one paper, leaving out the pages in `skip`."""
+def chunk_paper(arxiv_id: str, pages: list[dict], skip: set[int], author_pages: set[int] = frozenset()) -> list[dict]:
+    """Chunks of one paper: pages in `skip` are left out, pages in `author_pages` lose their author lines."""
     chunks = []
     for page in pages:
         if page["page"] in skip:
             continue
-        for n, text in enumerate(split_page(page["text"])):
+        text = strip_author_lines(page["text"], page["page"]) if page["page"] in author_pages else page["text"]
+        for n, piece in enumerate(split_page(text)):
             chunks.append({"chunk_id": f"{arxiv_id}:p{page['page']}:c{n}",
-                           "arxiv_id": arxiv_id, "page": page["page"], "text": text})
+                           "arxiv_id": arxiv_id, "page": page["page"], "text": piece})
     return chunks
 
 
 def chunk_all(processed_dir: Path = PROCESSED_DIR, structure_file: Path = STRUCTURE_FILE) -> list[dict]:
-    skip = excluded_pages(structure_file)
+    classes = page_classes(structure_file)
     chunks = []
-    for arxiv_id in sorted(skip):
+    for arxiv_id in sorted(classes):
+        refs, authors = classes[arxiv_id]
         pages = read_jsonl(processed_path(processed_dir, arxiv_id))
-        chunks += chunk_paper(arxiv_id, pages, skip[arxiv_id])
+        chunks += chunk_paper(arxiv_id, pages, refs, authors)
     return chunks
 
 

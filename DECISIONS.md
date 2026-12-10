@@ -77,6 +77,18 @@ questions with A and B and report the difference, which also shows the effect ho
 
 Status: **decided (baseline v1, 2026-12-10): option B, drop reference and author-list pages** (page ranges from `data/processed/structure.csv`); no line-level cleaning in v1.
 
+**Fix to this rule (owner, 2026-12-10), before any evaluation run:** reference pages are still dropped, but the pages marked as
+author-list pages are no longer dropped whole. Their author-name and affiliation lines are removed (line patterns in `gw_rag.chunk`),
+and the rest is kept, so title and abstract text on those pages is indexed. A page with too little text left (under 60 characters
+on page 1, under 400 elsewhere) is dropped as a pure author page.
+*Reason:* 5 of the 19 answerable dev questions (q010, q034, q042, q070, q073) had their source on a page that the original rule
+dropped (title pages and mixed pages), so retrieval could not succeed on them whatever the model did.
+*Result:* 36 of the 244 author-range pages are kept in stripped form; chunks 3,246 -> 3,301; chunks over 512 tokens 290 -> 291 (8.8 %).
+*Remaining flaws (heuristic, not hand-checked page by page):* a few kept pages still hold fragments of author lists (for example the
+title page of 2112.06861 has stray `,19` lines, 1710.05833 p.42 a collaboration list), and a few affiliation lines may be missed or,
+rarely, a body line mistaken for one. For q010, q034 and q042 the quote ends in the first author's initial ("... Run R."), which is
+removed with the author line, so for these three the strict quote-in-chunk test cannot succeed; the page-level hit rate is not affected.
+
 ## D-chunk: chunk size, overlap and page handling
 
 Context: about 4.07 M characters of body text; `source_page` in the evaluation needs each chunk
@@ -118,7 +130,7 @@ to look at keyword search too (D-retrieve). Several thousand chunks embed in min
 Suggestion: embed the same chunks with one small local and, if budget allows, one API model,
 and compare retrieval hit rate on your questions. The corpus is small, so this is cheap.
 
-Status: **decided (baseline v1, 2026-12-10): `bge-small-en-v1.5`** (local, 384-d, about 512 tokens).
+Status: **decided (baseline v1, 2026-12-10): `bge-small-en-v1.5`** (local, 384-d, about 512 tokens). Questions are embedded with the model's recommended query prefix ("Represent this sentence for searching relevant passages: "), chunks without it (owner confirmed 2026-12-10, as the model card recommends it for short search queries). Embedding the 3,301 chunks takes 19 to 24 minutes on the laptop CPU (19 and 24 measured); one search takes 50-160 ms.
 
 ## D-store: vector store
 
@@ -242,10 +254,9 @@ Recorded so that the results are read with them in mind (found 2026-12-10, befor
   text, the worst under half). They come from tables and number-heavy pages (mainly 2508.18082, 1710.05833, 2508.18081,
   2111.03606), where a token covers only about 2 characters. Checked on the 19 answerable dev questions: no chunk on
   a source page is over the limit (the quotes are not in any cut-off part).
-- **Source pages removed as "author list".** The author-list detection works on whole pages, and some of those pages also
-  hold body text. 5 of the 19 answerable dev passages (q010, q034, q042, q070, q073) lie on a page that
-  baseline v1 drops (title/abstract pages 2111.03606 p.1, 2108.01045 p.1, 2302.03676 p.1, and 2001.01761 p.6, 1901.08580 p.1), so no chunk
-  of that page exists and retrieval cannot find them. This caps retrieval hit rate on dev at 14 of 19 until D-clean is revisited.
+- **Source pages removed as "author list" (fixed 2026-12-10, see D-clean).** The first version of the rule dropped 5 of the 19
+  answerable dev passages' pages, which would have capped dev hit rate at 14 of 19. After the fix every dev source page has chunks.
+  For q010, q034 and q042 (quote ends in the author initial "R.") only the page-level hit is possible, not the strict quote test.
 
 ## Change log
 
@@ -264,3 +275,5 @@ Recorded so that the results are read with them in mind (found 2026-12-10, befor
   Same day: chunks within one page; dense search only; temperature 0; owner grades non-number dev answers;
   numbers correct within 2 %; no thresholds for the baseline; CPU-only PyTorch.
 - 2026-12-10: recorded the over-limit chunks and the dropped mixed pages as known limitations of baseline v1.
+- 2026-12-10: fixed the baseline cleaning rule (author-list pages are stripped of author/affiliation lines instead of dropped);
+  recorded the bge query prefix; index rebuilt on 3,301 chunks.
