@@ -1,8 +1,9 @@
 # Design decisions
 
-**Status of every entry below: proposed, not decided.** Only the project owner decides.
+**Status of every entry below: proposed, not decided, except the dev/test split in D-metrics (decided
+2026-12-10).** Only the project owner decides.
 Each entry lists 2-3 options with trade-offs; where I lean towards one, it is a suggestion
-and says why. Nothing here has been implemented except where noted.
+and says why. Nothing here has been implemented except where noted (the dev/test split is implemented).
 
 Model facts (sizes, context lengths, prices) are from memory unless stated and must be
 checked on the model cards / provider pages before a decision.
@@ -47,10 +48,11 @@ LaTeX source, which could give cleaner equations and tables.
 | Option | What it means | Advantages | Disadvantages |
 |---|---|---|---|
 | A. PDF text only (current) | Keep PyMuPDF extraction for all papers; clean with rules. | One pipeline, already working. Page numbers are real PDF pages, which the evaluation template (`source_page`) relies on. | Tables and equations stay damaged; number questions answered from tables or equations are at risk. |
-| B. LaTeX source for all papers | Download each paper's source package from arXiv and convert the LaTeX to text. | Clean equations (kept as LaTeX) and tables with rows and columns; reference list, authors and sections are explicit, so exclusion is precise. | Source is usually but not always available (not yet checked per paper). LVK papers are multi-file with custom macros, so conversion needs work and has its own errors. **No PDF page numbers**, so citing by page needs a mapping back to the PDF. A second pipeline to maintain; larger downloads; the source can differ from the PDF version we cite. |
-| C. Hybrid | PDF text by default; LaTeX source only for papers where equations or tables matter (for example the GWTC catalogues and population papers). | Effort goes where it helps most. | Two pipelines and two kinds of text in one index; mixed page-number handling; a rule is needed for which papers use which. |
+| B. LaTeX source for all papers | Download each paper's source package from arXiv and convert the LaTeX to text. | Clean equations (kept as LaTeX) and tables with rows and columns; reference list, authors and sections are explicit, so exclusion is precise. | Source is not always available: measured on 2026-12-06, 29 of the 42 papers offer a source package and 13 are PDF only (`docs/data_notes.md`; the packages were not opened). LVK papers are probably multi-file with custom macros (not verified), so conversion would need work and has its own errors. **No PDF page numbers**, so citing by page needs a mapping back to the PDF. A second pipeline to maintain; larger downloads; the source can differ from the PDF version we cite. |
+| C. Hybrid | PDF text by default; LaTeX source only for papers where equations or tables matter and a source package exists. Of the GWTC papers, GWTC-2, 2.1 and 3 and the GWTC-1 and GWTC-2 populations papers have one; GWTC-1, GWTC-4.0, its methods paper and the GWTC-3 populations paper do not. | Effort goes where it helps most. | Two pipelines and two kinds of text in one index; mixed page-number handling; a rule is needed for which papers use which. |
 
-To settle first (not yet investigated): for which of the 42 papers source is available; how
+To settle first: source availability is now measured (29 of 42 papers, see above); not yet investigated: whether
+those packages contain usable `.tex` files, how
 well a converter handles one catalogue and one population paper; whether evaluation answers
 need page numbers or a table/section number is enough. Suggestion: no decision before the
 evaluation questions are written, because the share of questions that depend on tables and
@@ -86,7 +88,7 @@ Size and overlap (characters; about 4 characters per token):
 |---|---|---|---|---|
 | A. Small | about 800 / 100 (about 200 tokens) | 5,800 | Precise matches; short context per retrieved chunk; fits every embedding model. | Splits equations, tables and arguments; needs a larger k; a number and its unit or caveat can end up in different chunks. |
 | B. Medium | about 1,500 / 250 (about 400 tokens) | 3,300 | Usually the best balance between precision and context. | Close to the limit of some small embedding models. |
-| C. Large | about 3,000 / 450 (about 750 tokens) or one chunk per page (about 4,400) | 1,600 | Keeps tables and derivations together; exact page. | Exceeds the input limit of many small embedding models (text beyond it is cut, silently); one vector for several topics; more noise sent to the LLM. |
+| C. Large | about 3,000 / 450 (about 750 tokens) or one chunk per page (about 4,400 characters; about 990 chunks) | 1,600 | Keeps tables and derivations together; exact page. | Exceeds the input limit of many small embedding models (text beyond it is cut, silently); one vector for several topics; more noise sent to the LLM. |
 
 Page handling (separate choice):
 
@@ -109,7 +111,7 @@ to look at keyword search too (D-retrieve). Several thousand chunks embed in min
 
 | Option | Example models (verify on model cards) | Advantages | Disadvantages |
 |---|---|---|---|
-| A. Small local | `all-MiniLM-L6-v2` (384-d; input limit about 256 tokens), `bge-small-en-v1.5` (384-d, about 512 tokens) | Free, offline, reproducible; fast on an 8 GB laptop; text never leaves the machine. | Shorter input limit for some (limits chunk size); lower quality on technical text than larger models. |
+| A. Small local | `all-MiniLM-L6-v2` (384-d; input limit about 256 tokens), `bge-small-en-v1.5` (384-d, about 512 tokens) | Free, offline, reproducible; fast on an 8 GB laptop; text never leaves the machine. | Shorter input limit for some (limits chunk size); lower quality on technical text than larger models. `all-MiniLM-L6-v2` is limited to 256 tokens and longer text is cut without any error, so chunks must stay under that limit if we use it. |
 | B. Larger local | `bge-base-en-v1.5` or similar (768-d, about 110 M parameters) | Better quality; still local; fits in 8 GB; the corpus is small enough to embed once. | Slower; bigger files; still general-domain. |
 | C. Hosted API | a provider's embedding model | Typically the strongest quality, long inputs. | Per-token cost; needs network and a key; text is sent to a third party (the papers are public, but the eval questions are not); the provider can change or retire the model, which hurts reproducibility; needs `.env` handling. |
 
@@ -220,7 +222,9 @@ Development/test split: tune chunking, k and prompts on a **development set** (f
 Otherwise the system is tuned to the very questions it is scored on. Write the questions so
 that the split can be done by paper and by type.
 
-Status: proposed, not decided.
+Decided 2026-12-10 (owner): the 60 questions are split into 20 dev and 40 test, stratified by
+question type with the fixed seed 20261210 (method in `eval/README.md`, code in
+`gw_rag.split_questions`). The metrics and thresholds above are still proposed, not decided.
 
 ## Change log
 
@@ -228,3 +232,9 @@ Status: proposed, not decided.
 - 2026-12-06: added D-text-source (options A/B/C), all proposed.
 - 2026-12-06: first full draft (step 1, point 6): added corpus facts and entries D-clean,
   D-chunk, D-embed, D-store, D-retrieve, D-llm, D-metrics; everything proposed, nothing decided.
+- 2026-12-10: the owner's 60 evaluation questions (spreadsheet, checked quote by quote with
+  `gw_rag.check_quotes`) were converted to `eval/questions.jsonl` with `gw_rag.convert_questions`;
+  split into 20 dev and 40 test questions, stratified by question type, with fixed seed 20261210
+  (`gw_rag.split_questions`; decided by the owner). Fact-check of this file: corpus numbers
+  verified against the data; D-text-source updated with the measured LaTeX source availability;
+  D-chunk page-chunk figure clarified; D-embed note on the 256-token limit added.
