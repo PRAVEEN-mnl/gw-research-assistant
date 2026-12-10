@@ -1,0 +1,208 @@
+"""Evaluate baseline v1 on the DEVELOPMENT questions (eval/dev.jsonl). Measure and report only:
+no pass/fail thresholds for the baseline (owner's decision, DECISIONS.md).
+
+This script refuses to read eval/test.jsonl: the test set is kept untouched for the final run.
+
+Retrieval (automatic, no model):
+  * hit@k   : a retrieved chunk is from the source paper AND the source page, within the top k (k = 1, 3, 5).
+              Multi-paper questions need every required passage found.
+  * strict  : in addition, the retrieved chunk contains the source quote (normalised as in check_quotes).
+  * MRR     : mean reciprocal rank of the first right chunk (multi-paper: mean over the required passages).
+  * papers  : share of the required papers found among the retrieved chunks.
+Answers:
+  * number questions: correct if the first number in the answer is within 2 % of the first number in the
+    reference answer (citations are removed first). Mismatches are listed so the owner can check them.
+  * unanswerable: the model should reply NOT_IN_SOURCES ("declined"); anything else counts as "invented".
+  * all other types: written to a file for the owner to grade by hand (correct / partly / wrong).
+Also logged: tokens, retrieval and answer time per question.
+
+Usage (from the project root):
+    python -m gw_rag.evaluate --retrieval-only     # no API key needed
+    python -m gw_rag.evaluate                      # retrieval + answers with Claude Haiku
+"""
+
+import argparse
+import csv
+import json
+import re
+import statistics
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from gw_rag.answer import answer_question, load_api_key
+from gw_rag.check_quotes import normalize
+from gw_rag.download import ROOT
+
+DEV = ROOT / "eval" / "dev.jsonl"
+RESULTS_DIR = ROOT / "eval" / "results"
+K = 5
+NUMBER_TOLERANCE = 0.02
+_CITATION = re.compile(r"\[[\w./\-]+ p\.\d+\]")
+_NUMBER = re.compile(r"(?<![\w.])[-+−]?\d[\d,]*(?:\.\d+)?")
+
+
+def passages_of(row: dict) -> list[tuple[str, int, str]]:
+    """The (paper, page, quote) passages a question needs; [] for unanswerable questions."""
+    if row["source_arxiv_id"] is None:
+        return []
+    if isinstance(row["source_arxiv_id"], list):
+        return list(zip(row["source_arxiv_id"], row["source_page"], row["source_quote"]))
+    return [(row["source_arxiv_id"], row["source_page"], row["source_quote"])]
+
+
+def retrieval_result(row: dict, hits: list[dict]) -> dict | None:
+    """Per-passage ranks (1-based, None = not retrieved) for one question; None if unanswerable."""
+    passages = passages_of(row)
+    if not passages:
+        return None
+    page_rank, strict_rank, paper_found = [], [], []
+    for arxiv_id, page, quote in passages:
+        needle = normalize(quote)
+        on_page = [i for i, h in enumerate(hits, 1) if h["arxiv_id"] == arxiv_id and h["page"] == page]
+        page_rank.append(on_page[0] if on_page else None)
+        strict = [i for i in on_page if needle in normalize(hits[i - 1]["text"])]
+        strict_rank.append(strict[0] if strict else None)
+        paper_found.append(any(h["arxiv_id"] == arxiv_id for h in hits))
+    return {"page_rank": page_rank, "strict_rank": strict_rank, "paper_found": paper_found}
+
+
+def hit_at(ranks: list[int | None], k: int) -> bool:
+    """True if every required passage was found within the top k."""
+    return all(r is not None and r <= k for r in ranks)
+
+
+def reciprocal_rank(ranks: list[int | None]) -> float:
+    return sum(1 / r if r else 0.0 for r in ranks) / len(ranks)
+
+
+def first_number(text: str) -> float | None:
+    """The first number in the text after removing [id p.N] citations; '1,000' -> 1000, '−5' -> -5."""
+    match = _NUMBER.search(_CITATION.sub("", text))
+    if not match:
+        return None
+    return float(match.group().replace(",", "").replace("−", "-"))
+
+
+def numbers_match(answer: str, reference: str, tolerance: float = NUMBER_TOLERANCE) -> bool | None:
+    """True/False if the main numbers agree within the tolerance; None if either has no number."""
+    got, want = first_number(answer), first_number(reference)
+    if got is None or want is None:
+        return None
+    return abs(got - want) <= tolerance * abs(want) if want else got == 0
+
+
+def load_questions(path: Path) -> list[dict]:
+    if path.name == "test.jsonl":
+        raise SystemExit("Refusing to read eval/test.jsonl: the test set is only for the final evaluation.")
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def pct(n: int, d: int) -> str:
+    return f"{n}/{d} = {100 * n / d:.0f} %" if d else "n/a"
+
+
+def summarize(records: list[dict]) -> str:
+    """A plain-text report of the retrieval and answer measurements."""
+    lines = []
+    answerable = [r for r in records if r["retrieval"]]
+    lines.append(f"Questions: {len(records)} ({len(answerable)} answerable, {len(records) - len(answerable)} unanswerable)\n")
+    lines.append("RETRIEVAL (answerable questions; multi-paper needs every passage found)")
+    by_type = defaultdict(list)
+    for r in answerable:
+        by_type[r["question_type"]].append(r)
+    for name, group in [("all", answerable)] + sorted(by_type.items()):
+        n = len(group)
+        cells = [f"hit@{k} {pct(sum(hit_at(r['retrieval']['page_rank'], k) for r in group), n)}" for k in (1, 3, 5)]
+        strict = pct(sum(hit_at(r['retrieval']['strict_rank'], K) for r in group), n)
+        mrr = statistics.mean(reciprocal_rank(r["retrieval"]["page_rank"]) for r in group) if n else 0
+        found = [f for r in group for f in r["retrieval"]["paper_found"]]
+        lines.append(f"  {name:<13} n={n:<2} " + "; ".join(cells) + f"; strict@{K} {strict}; MRR {mrr:.2f}; "
+                     f"papers found {pct(sum(found), len(found))}")
+    if any("answer" in r for r in records):
+        lines.append("\nANSWERS")
+        numeric = [r for r in records if r["question_type"] == "number"]
+        graded = [r for r in numeric if r["number_match"] is not None]
+        lines.append(f"  number questions within 2 %: {pct(sum(r['number_match'] for r in graded), len(numeric))} "
+                     f"({len(numeric) - len(graded)} not auto-gradable)")
+        for r in numeric:
+            if not r["number_match"]:
+                lines.append(f"      check {r['id']}: reference {r['reference_answer']!r} | model {r['answer'][:90]!r}")
+        unans = [r for r in records if r["question_type"] == "unanswerable"]
+        lines.append(f"  unanswerable declined: {pct(sum(r['declined'] for r in unans), len(unans))} "
+                     f"(the rest invented an answer)")
+        lines.append(f"  answerable questions where the model declined: "
+                     f"{pct(sum(r['declined'] for r in answerable), len(answerable))}")
+        lines.append("  other types: graded by the owner in dev_grading.csv")
+        times = sorted(r["seconds"] + r["retrieval_seconds"] for r in records)
+        lines.append(f"\nCOST AND SPEED (tokens only; price per token to be filled in from the provider page)")
+        lines.append(f"  input tokens per question: median {statistics.median(r['input_tokens'] for r in records):.0f}, "
+                     f"total {sum(r['input_tokens'] for r in records)}; output tokens total {sum(r['output_tokens'] for r in records)}")
+        lines.append(f"  seconds per question (retrieval + answer): median {statistics.median(times):.1f}, max {times[-1]:.1f}")
+    return "\n".join(lines)
+
+
+def write_grading_file(records: list[dict], path: Path) -> None:
+    """One row per non-number question: question, reference, model answer, cited pages; empty grade column."""
+    with path.open("w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: Excel opens it correctly
+        writer = csv.writer(f)
+        writer.writerow(["id", "question_type", "question", "reference_answer", "model_answer", "cited_pages",
+                         "source_pages", "grade (correct / partly / wrong)"])
+        for r in records:
+            if r["question_type"] == "number":
+                continue
+            cited = "; ".join(f"{a} p.{p}" for a, p in r["cited"])
+            source = "; ".join(f"{a} p.{p}" for a, p, _ in passages_of(r))
+            writer.writerow([r["id"], r["question_type"], r["question"], r["reference_answer"], r["answer"],
+                             cited, source or "(none: unanswerable)", ""])
+
+
+def run(questions: list[dict], index, client=None, k: int = K) -> list[dict]:
+    records = []
+    for row in questions:
+        start = time.time()
+        hits = index.search(row["question"], k)
+        record = {**row, "retrieval": retrieval_result(row, hits), "retrieval_seconds": round(time.time() - start, 3),
+                  "retrieved": [{"chunk_id": h["chunk_id"], "score": round(h["score"], 4)} for h in hits]}
+        if client is not None:
+            record.update(answer_question(client, row["question"], hits))
+            if row["question_type"] == "number":
+                record["number_match"] = numbers_match(record["answer"], row["reference_answer"])
+        records.append(record)
+    return records
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--retrieval-only", action="store_true", help="skip the model calls (no API key needed)")
+    parser.add_argument("--questions", type=Path, default=DEV)
+    args = parser.parse_args(argv[1:])
+    questions = load_questions(args.questions)
+
+    client = None
+    if not args.retrieval_only:
+        key = load_api_key()
+        if key is None:
+            print("No ANTHROPIC_API_KEY in the environment or in .env; nothing was run. "
+                  "Use --retrieval-only to measure retrieval without the model.", file=sys.stderr)
+            return 2
+        import anthropic
+        client = anthropic.Anthropic(api_key=key)
+
+    from gw_rag.index import Index
+    records = run(questions, Index.load(), client)
+    RESULTS_DIR.mkdir(exist_ok=True)
+    stem = "dev" if client else "dev_retrieval_only"
+    (RESULTS_DIR / f"{stem}_results.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
+    report = summarize(records)
+    (RESULTS_DIR / f"{stem}_summary.txt").write_text(report + "\n", encoding="utf-8")
+    if client:
+        write_grading_file(records, RESULTS_DIR / "dev_grading.csv")
+    print(report)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
