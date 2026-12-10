@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from gw_rag.index import QUERY_PREFIX, Index, embed_texts
-from gw_rag.retrieval import Reranker, Retriever, rrf
+from gw_rag.retrieval import RERANK_POOL, Reranker, Retriever, build_retriever, rrf
 
 
 def test_rrf_rewards_agreement_and_uses_k():
@@ -79,3 +79,10 @@ def test_reranker_with_no_candidates_returns_nothing():
         def search(self, question, k):
             return []
     assert Reranker(Empty(), FakeCrossEncoder()).search("anything") == []
+
+
+def test_default_retriever_is_hybrid_plus_rerank_of_the_top_20():
+    retriever = build_retriever(make_index(), "rerank", FakeCrossEncoder())
+    assert isinstance(retriever, Reranker) and retriever.pool == RERANK_POOL == 20
+    assert retriever.base.mode == "hybrid"
+    assert build_retriever(make_index(), "dense").mode == "dense"

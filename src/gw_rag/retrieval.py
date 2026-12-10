@@ -58,6 +58,7 @@ class Retriever:
 
 
 CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+RERANK_POOL = 20  # retrieval v1.1: the top 20 hybrid results are reranked (DECISIONS.md)
 
 
 def load_cross_encoder(name: str = CROSS_ENCODER):
@@ -79,3 +80,10 @@ class Reranker:
                                             batch_size=self.batch_size, show_progress_bar=False)
         order = sorted(range(len(candidates)), key=lambda i: (-float(scores[i]), i))  # ties keep the base order
         return [{**candidates[i], "score": float(scores[i])} for i in order[:k]]
+
+
+def build_retriever(index: Index, mode: str = "rerank", cross_encoder=None):
+    """The retriever for a mode: dense, bm25, hybrid, or rerank (= retrieval v1.1: hybrid, then rerank the top RERANK_POOL)."""
+    if mode != "rerank":
+        return Retriever(index, mode)
+    return Reranker(Retriever(index, "hybrid"), cross_encoder or load_cross_encoder(), pool=RERANK_POOL)

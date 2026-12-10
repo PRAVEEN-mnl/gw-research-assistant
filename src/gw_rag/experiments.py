@@ -15,6 +15,7 @@ No model answers are involved. Never reads eval/test.jsonl.
 Usage (from the project root):
     python -m gw_rag.experiments          # baseline, A, B, C
     python -m gw_rag.experiments sweep    # C with a reranked pool of 10, 15, 30 and 50 results
+    python -m gw_rag.experiments sweep 20 # the same for the given pool sizes only (own result files)
 """
 
 import json
@@ -88,7 +89,7 @@ def table(rows: list[tuple[str, dict]], show_max_seconds: bool = False) -> str:
 POOLS = (10, 15, 30, 50)
 
 
-def sweep() -> int:
+def sweep(pools: tuple[int, ...] = POOLS) -> int:
     """Experiment C with different pool sizes: speed against quality, 1,600/200 chunks, hybrid candidates."""
     questions = load_questions(DEV)
     model = load_model()
@@ -97,23 +98,24 @@ def sweep() -> int:
     hybrid = Retriever(index, "hybrid", BM25([c["text"] for c in chunks]))
     cross_encoder = load_cross_encoder()
     cross_encoder.predict([("warm-up", "warm-up text")], show_progress_bar=False)  # first call is slower; keep it out of the timings
-    rows, pools = [], []
-    for pool in POOLS:
+    rows, pool_lines = [], []
+    for pool in pools:
         rows.append((f"C: rerank top {pool}", measure(questions, Reranker(hybrid, cross_encoder, pool=pool, batch_size=8))))
         found = [r for r in (retrieval_result(q, hybrid.search(q["question"], pool)) for q in questions) if r]
-        pools.append(f"  top {pool:<3} of hybrid: right page inside for {sum(hit_at(r['page_rank'], pool) for r in found)} of "
+        pool_lines.append(f"  top {pool:<3} of hybrid: right page inside for {sum(hit_at(r['page_rank'], pool) for r in found)} of "
                      f"{len(found)}, right paper for {sum(hit_at(r['paper_rank'], pool) for r in found)}")
-    report = table(rows, show_max_seconds=True) + "\n\ncandidate pool recall (the most a reranker of that pool could reach):\n" + "\n".join(pools)
+    report = table(rows, show_max_seconds=True) + "\n\ncandidate pool recall (the most a reranker of that pool could reach):\n" + "\n".join(pool_lines)
     RESULTS_DIR.mkdir(exist_ok=True)
-    (RESULTS_DIR / "rerank_sweep_dev.txt").write_text(report + "\n", encoding="utf-8")
-    (RESULTS_DIR / "rerank_sweep_dev.json").write_text(json.dumps({l: m for l, m in rows}, indent=1), encoding="utf-8")
+    stem = "rerank_sweep_dev" + ("" if pools == POOLS else "_" + "_".join(map(str, pools)))
+    (RESULTS_DIR / f"{stem}.txt").write_text(report + "\n", encoding="utf-8")
+    (RESULTS_DIR / f"{stem}.json").write_text(json.dumps({l: m for l, m in rows}, indent=1), encoding="utf-8")
     print(report)
     return 0
 
 
 def main(argv: list[str]) -> int:
     if len(argv) > 1 and argv[1] == "sweep":
-        return sweep()
+        return sweep(tuple(int(n) for n in argv[2:]) or POOLS)
     questions = load_questions(DEV)
     model = load_model()
     indexes, rows, pool_report = {}, [], ""
