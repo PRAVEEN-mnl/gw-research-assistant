@@ -12,7 +12,7 @@ import sys
 from transformers import AutoTokenizer
 
 from gw_rag.chunk import CHUNKS_FILE
-from gw_rag.extract import read_jsonl
+from gw_rag.extract import PROCESSED_DIR, read_jsonl
 
 MODEL = "BAAI/bge-small-en-v1.5"
 LIMIT = 512
@@ -23,8 +23,8 @@ def token_counts(texts: list[str], tokenizer) -> list[int]:
     return [len(ids) for ids in tokenizer(texts, add_special_tokens=True)["input_ids"]]
 
 
-def main() -> int:
-    chunks = read_jsonl(CHUNKS_FILE)
+def main(argv: list[str]) -> int:
+    chunks = read_jsonl(PROCESSED_DIR / argv[1] if len(argv) > 1 else CHUNKS_FILE)
     counts = token_counts([c["text"] for c in chunks], AutoTokenizer.from_pretrained(MODEL))
     ordered = sorted(counts)
     over = [(n, c["chunk_id"]) for n, c in zip(counts, chunks) if n > LIMIT]
@@ -37,4 +37,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

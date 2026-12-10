@@ -57,15 +57,17 @@ def retrieval_result(row: dict, hits: list[dict]) -> dict | None:
     passages = passages_of(row)
     if not passages:
         return None
-    page_rank, strict_rank, paper_found = [], [], []
+    page_rank, strict_rank, paper_rank, paper_found = [], [], [], []
     for arxiv_id, page, quote in passages:
         needle = normalize(quote)
         on_page = [i for i, h in enumerate(hits, 1) if h["arxiv_id"] == arxiv_id and h["page"] == page]
         page_rank.append(on_page[0] if on_page else None)
         strict = [i for i in on_page if needle in normalize(hits[i - 1]["text"])]
         strict_rank.append(strict[0] if strict else None)
-        paper_found.append(any(h["arxiv_id"] == arxiv_id for h in hits))
-    return {"page_rank": page_rank, "strict_rank": strict_rank, "paper_found": paper_found}
+        on_paper = [i for i, h in enumerate(hits, 1) if h["arxiv_id"] == arxiv_id]
+        paper_rank.append(on_paper[0] if on_paper else None)
+        paper_found.append(bool(on_paper))
+    return {"page_rank": page_rank, "strict_rank": strict_rank, "paper_rank": paper_rank, "paper_found": paper_found}
 
 
 def hit_at(ranks: list[int | None], k: int) -> bool:

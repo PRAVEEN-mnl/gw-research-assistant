@@ -1,6 +1,6 @@
 """Embedding index for retrieval (baseline v1): bge-small-en-v1.5, exact cosine search.
 
-Build:  python -m gw_rag.index        (embeds data/processed/chunks.jsonl; 19 to 24 minutes on the 8 GB laptop CPU)
+Build:  python -m gw_rag.index [chunks_800_100.jsonl]        (embeds data/processed/chunks.jsonl; 19 to 24 minutes on the 8 GB laptop CPU)
 Output: data/processed/embeddings.npy  (one row per chunk, same order as chunks.jsonl)
 
 Search is brute force: with a few thousand vectors one matrix product is exact and instant,
@@ -64,15 +64,22 @@ class Index:
         return [{**self.chunks[i], "score": score} for i, score in hits]
 
 
-def main() -> int:
-    chunks = read_jsonl(CHUNKS_FILE)
+def embeddings_path(chunks_file: Path) -> Path:
+    """chunks.jsonl -> embeddings.npy; chunks_800_100.jsonl -> embeddings_800_100.npy"""
+    return chunks_file.with_name(chunks_file.name.replace("chunks", "embeddings").replace(".jsonl", ".npy"))
+
+
+def main(argv: list[str]) -> int:
+    chunks_file = PROCESSED_DIR / argv[1] if len(argv) > 1 else CHUNKS_FILE
+    out = embeddings_path(chunks_file)
+    chunks = read_jsonl(chunks_file)
     start = time.time()
     embeddings = embed_texts(load_model(), [c["text"] for c in chunks])
-    np.save(EMBEDDINGS_FILE, embeddings)
+    np.save(out, embeddings)
     print(f"embedded {len(chunks)} chunks -> {embeddings.shape} in {time.time() - start:.0f} s, "
-          f"saved to {EMBEDDINGS_FILE.name} ({EMBEDDINGS_FILE.stat().st_size / 1e6:.1f} MB)")
+          f"saved to {out.name} ({out.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

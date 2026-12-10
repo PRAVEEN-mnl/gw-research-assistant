@@ -12,7 +12,8 @@ Output: data/processed/chunks.jsonl, one chunk per line:
     {"chunk_id": "1602.03837:p3:c0", "arxiv_id": ..., "page": 3, "text": ...}
 
 Usage (from the project root):
-    python -m gw_rag.chunk
+    python -m gw_rag.chunk              # baseline: 1,600 / 200 -> chunks.jsonl
+    python -m gw_rag.chunk 800 100      # experiment B -> chunks_800_100.jsonl
 """
 
 import csv
@@ -112,38 +113,49 @@ def split_page(text: str, size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> lis
     return chunks
 
 
-def chunk_paper(arxiv_id: str, pages: list[dict], skip: set[int], author_pages: set[int] = frozenset()) -> list[dict]:
+def chunk_paper(arxiv_id: str, pages: list[dict], skip: set[int], author_pages: set[int] = frozenset(),
+                size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> list[dict]:
     """Chunks of one paper: pages in `skip` are left out, pages in `author_pages` lose their author lines."""
     chunks = []
     for page in pages:
         if page["page"] in skip:
             continue
         text = strip_author_lines(page["text"], page["page"]) if page["page"] in author_pages else page["text"]
-        for n, piece in enumerate(split_page(text)):
+        for n, piece in enumerate(split_page(text, size, overlap)):
             chunks.append({"chunk_id": f"{arxiv_id}:p{page['page']}:c{n}",
                            "arxiv_id": arxiv_id, "page": page["page"], "text": piece})
     return chunks
 
 
-def chunk_all(processed_dir: Path = PROCESSED_DIR, structure_file: Path = STRUCTURE_FILE) -> list[dict]:
+def chunk_all(processed_dir: Path = PROCESSED_DIR, structure_file: Path = STRUCTURE_FILE,
+              size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> list[dict]:
     classes = page_classes(structure_file)
     chunks = []
     for arxiv_id in sorted(classes):
         refs, authors = classes[arxiv_id]
         pages = read_jsonl(processed_path(processed_dir, arxiv_id))
-        chunks += chunk_paper(arxiv_id, pages, refs, authors)
+        chunks += chunk_paper(arxiv_id, pages, refs, authors, size, overlap)
     return chunks
 
 
-def main() -> int:
-    chunks = chunk_all()
-    CHUNKS_FILE.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in chunks), encoding="utf-8")
+def chunks_path(size: int = CHUNK_SIZE, overlap: int = OVERLAP) -> Path:
+    """The baseline setting keeps the file name chunks.jsonl; other settings get their own file."""
+    if (size, overlap) == (CHUNK_SIZE, OVERLAP):
+        return CHUNKS_FILE
+    return PROCESSED_DIR / f"chunks_{size}_{overlap}.jsonl"
+
+
+def main(argv: list[str]) -> int:
+    size, overlap = (int(argv[1]), int(argv[2])) if len(argv) == 3 else (CHUNK_SIZE, OVERLAP)
+    chunks = chunk_all(size=size, overlap=overlap)
+    out = chunks_path(size, overlap)
+    out.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in chunks), encoding="utf-8")
     sizes = sorted(len(c["text"]) for c in chunks)
-    print(f"{len(chunks)} chunks from {len({c['arxiv_id'] for c in chunks})} papers -> {CHUNKS_FILE.name}")
+    print(f"{len(chunks)} chunks from {len({c['arxiv_id'] for c in chunks})} papers -> {out.name}")
     print(f"characters per chunk: min {sizes[0]}, median {sizes[len(sizes) // 2]}, max {sizes[-1]}; "
           f"{sum(s < 200 for s in sizes)} chunks under 200 characters")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))
