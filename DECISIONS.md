@@ -182,9 +182,12 @@ good or better at page level on this small sample. Dense-only stays available fo
 
 **Retrieval v1.1 (owner, 2026-12-10, after experiment C): adopt hybrid search followed by cross-encoder reranking
 (`cross-encoder/ms-marco-MiniLM-L-6-v2`) of the top results.** Reason: on dev, page@1 went from 1 to 7 of 19 and MRR from 0.15 to 0.39
-(experiment C, pool of 30), at the cost of about 8.6 s per question for the search on the laptop CPU. **Still open: the size of the pool
-that is reranked** (10, 15, 30 or 50); it is chosen from the speed/quality sweep below. Until the owner chooses it, the evaluation
-script's default stays plain hybrid (v1); the reranker is run explicitly through `gw_rag.experiments`.
+(experiment C, pool of 30), at the cost of about 8.6 s per question for the search on the laptop CPU. **Pool size chosen (owner, 2026-12-10): the top 20 hybrid results are reranked (N = 20).** Reason: on dev, N = 20 gives about the same
+quality as N = 15 and N = 30 (page@1 / @5 / @10 = 7 / 7 / 10 for all three, MRR 0.40 against 0.40 and 0.39), a slightly higher ceiling than
+15 (the right page is inside the hybrid top 20 for 11 of 19 questions, against 10 for N = 15) and is faster than 30 (5.8 s against 8.2 s
+median per question). The ceiling gain over 15 is one question and did not turn into a gain in hits on dev, so this is a choice of margin,
+not a measured improvement. The evaluation script now defaults to this retrieval (`--mode hybrid` and `--mode dense` still select the
+faster methods).
 
 ## D-llm: model that writes the answers (and the judge)
 
@@ -367,6 +370,9 @@ Command: `python -m gw_rag.experiments sweep`.
 Candidate pool recall (right page / right paper inside the hybrid top N, out of 19): N = 10: 7 / 17; N = 15: 10 / 18; N = 30: 12 / 18;
 N = 50: 12 / 18. A reranker cannot reach more than this.
 
+- Pool 20 was measured afterwards in the same way (`python -m gw_rag.experiments sweep 20`): page@1 / @5 / @10 = 7 / 7 / 10,
+  paper@1 / @5 / @10 = 10 / 15 / 16, strict@5 5, MRR 0.40, 5.83 s median and 6.37 s maximum per question; right page inside the
+  hybrid top 20 for 11 of 19 questions, right paper for 18.
 - Time grows in proportion to N (about 0.27 s per candidate chunk). A pool of 15 gives the same page-level hits at 1, 5 and 10 as a pool
   of 30 (7 / 7 / 10) at half the time (4.1 s against 8.2 s). A pool of 50 is no better than 30 and slower (page@10 is 9, within noise of 10).
   A pool of 10 is fastest (2.6 s) but loses page@1 (5 against 7) and page@10 (7 against 10), because the right page is inside the
@@ -375,7 +381,7 @@ N = 50: 12 / 18. A reranker cannot reach more than this.
   run to run. Hit counts for pool 30 were identical (7 / 7 / 10, MRR 0.39 against 0.39).
 - Caveat: 19 questions. Differences of one question (for example paper@10 17 against 16 against 15) are noise; the page-level pattern
   (10 loses, 15 = 30 = 50) is the only clear one. Answer quality and end-to-end time are not measured.
-- **Not decided: the pool size.** The evaluation default stays plain hybrid (v1) until the owner chooses N.
+- **Pool size chosen: N = 20** (see D-retrieve, retrieval v1.1).
 
 ## Change log
 
@@ -402,3 +408,4 @@ N = 50: 12 / 18. A reranker cannot reach more than this.
 - 2026-12-10: experiment C (cross-encoder rerank of the hybrid top 30) measured on dev and recorded above; not decided.
 - 2026-12-10: owner adopted hybrid + cross-encoder rerank as retrieval v1.1; pool size still to be chosen (sweep 10/15/30/50).
 - 2026-12-10: reranking pool-size sweep (10/15/30/50) measured on dev and recorded; pool size not yet chosen.
+- 2026-12-10: pool size 20 measured (5.8 s per question) and chosen for retrieval v1.1; the evaluation script defaults to it.
