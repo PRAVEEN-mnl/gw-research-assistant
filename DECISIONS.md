@@ -1,7 +1,7 @@
 # Design decisions
 
-**Status of every entry below: proposed, not decided, except the dev/test split in D-metrics (decided
-2026-12-10).** Only the project owner decides.
+**Status of every entry below: proposed, not decided, except those marked "decided" (baseline v1 choices and the
+dev/test split, 2026-12-10); D-store and the rest of D-metrics are still open.** Only the project owner decides.
 Each entry lists 2-3 options with trade-offs; where I lean towards one, it is a suggestion
 and says why. Nothing here has been implemented except where noted (the dev/test split is implemented).
 
@@ -58,7 +58,7 @@ need page numbers or a table/section number is enough. Suggestion: no decision b
 evaluation questions are written, because the share of questions that depend on tables and
 equations tells us how much this matters.
 
-Status: proposed, not decided. Not implemented.
+Status: **decided (baseline v1, 2026-12-10): option A, PDF text only.** LaTeX source is not used in v1. Not implemented.
 
 ## D-clean: what to exclude or clean before chunking
 
@@ -75,7 +75,7 @@ appear in 28, and the paper's own arXiv stamp in 29.
 Suggestion: B, then measure whether C is needed. A useful experiment later: run the same
 questions with A and B and report the difference, which also shows the effect honestly.
 
-Status: proposed, not decided.
+Status: **decided (baseline v1, 2026-12-10): option B, drop reference and author-list pages** (page ranges from `data/processed/structure.csv`); no line-level cleaning in v1.
 
 ## D-chunk: chunk size, overlap and page handling
 
@@ -101,7 +101,7 @@ Suggestion: do not fix the size by argument. Test A, B and C on the written ques
 (retrieval metrics only, no LLM needed), and choose with the data. Chunk within pages first,
 for exact citations.
 
-Status: proposed, not decided.
+Status: **decided (baseline v1, 2026-12-10): about 1,600 characters with 200 characters of overlap.** Page handling: chunks stay within one page (owner, 2026-12-10). Before embedding, the number of chunks over the model's 512-token limit is counted and reported.
 
 ## D-embed: embedding model
 
@@ -118,7 +118,7 @@ to look at keyword search too (D-retrieve). Several thousand chunks embed in min
 Suggestion: embed the same chunks with one small local and, if budget allows, one API model,
 and compare retrieval hit rate on your questions. The corpus is small, so this is cheap.
 
-Status: proposed, not decided.
+Status: **decided (baseline v1, 2026-12-10): `bge-small-en-v1.5`** (local, 384-d, about 512 tokens).
 
 ## D-store: vector store
 
@@ -159,7 +159,7 @@ Number of retrieved chunks k (sent to the LLM):
 Suggestion: treat k and the method as parameters and report a sweep (hit rate at k = 1, 3, 5,
 10) on the development questions (see D-metrics) before choosing one value.
 
-Status: proposed, not decided.
+Status: **decided (baseline v1, 2026-12-10): k = 5.** Method: dense search only (option A) for the baseline; keyword search (BM25) may be added later, because numbers and event names such as GW190521 often match better that way.
 
 ## D-llm: model that writes the answers (and the judge)
 
@@ -177,7 +177,7 @@ Also decide the **judge** used to grade answers (see D-metrics). Suggestion: use
 at least as strong as the answerer and is not the same as the one being judged, and check it
 against your own grades on a subset before trusting it.
 
-Status: proposed, not decided.
+Status: **decided (baseline v1, 2026-12-10): `claude-haiku-5-5` writes the answers.** Temperature 0, so runs can be repeated. No judge model in the baseline: the owner grades the non-number dev answers by hand.
 
 ## D-metrics: what we measure, pass/fail thresholds, and how we avoid fooling ourselves
 
@@ -222,6 +222,13 @@ Development/test split: tune chunking, k and prompts on a **development set** (f
 Otherwise the system is tuned to the very questions it is scored on. Write the questions so
 that the split can be done by paper and by type.
 
+Baseline v1 evaluation (decided 2026-12-10, owner): only `eval/dev.jsonl` is used; `test.jsonl` is not touched. No pass/fail thresholds for the
+baseline: measure and report, targets are set after the first numbers. Retrieval: hit rate at 5 (right paper and page; also a stricter
+version requiring the source quote), MRR, and for multi-paper questions the share of required papers retrieved. Number questions:
+correct if the main number in the answer is within 2 % of the reference number. Other answer types: graded by the owner (correct /
+partly / wrong) from one file with question, reference answer, model answer and cited pages. Unanswerable: declines vs invents.
+Cost and latency are logged. Per-type numbers on dev are reported but no conclusions are drawn from them (1 to 9 questions per type).
+
 Decided 2026-12-10 (owner): the 60 questions are split into 20 dev and 40 test, stratified by
 question type with the fixed seed 20261210 (method in `eval/README.md`, code in
 `gw_rag.split_questions`). The metrics and thresholds above are still proposed, not decided.
@@ -238,3 +245,7 @@ question type with the fixed seed 20261210 (method in `eval/README.md`, code in
   (`gw_rag.split_questions`; decided by the owner). Fact-check of this file: corpus numbers
   verified against the data; D-text-source updated with the measured LaTeX source availability;
   D-chunk page-chunk figure clarified; D-embed note on the 256-token limit added.
+- 2026-12-10: owner decided baseline v1: PDF text without reference and author pages; `bge-small-en-v1.5`;
+  chunks of about 1,600 characters with 200 overlap; top-5 retrieval; `claude-haiku-5-5` for answers.
+  Same day: chunks within one page; dense search only; temperature 0; owner grades non-number dev answers;
+  numbers correct within 2 %; no thresholds for the baseline; CPU-only PyTorch.
