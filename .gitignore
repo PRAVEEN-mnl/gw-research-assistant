@@ -32,3 +32,5 @@ data/processed/*
 eval/questions_draft.csv
 eval/questions.jsonl
 eval/gravitational_wave_rag_evaluation_questions_v2.xlsx
+eval/dev.jsonl
+eval/test.jsonl

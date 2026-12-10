@@ -43,3 +43,14 @@ This rewrites `questions.jsonl` from the draft (the draft is the master copy; ed
   needs no escape.
 - If any row is malformed, nothing is written and every problem is listed with its spreadsheet row number.
 - The command exits with an error if any quote is not found in the extracted text.
+
+## Dev / test split
+
+`questions.jsonl` is split into `dev.jsonl` (20 questions, for tuning the system) and `test.jsonl`
+(40 questions, kept untouched until the final results). Both files are git-ignored like the questions.
+
+Method (`python -m gw_rag.split_questions`): stratified by `question_type`. Inside each type the
+question ids are sorted, then shuffled with Python's `random.Random(20261210)` (the seed), and the first
+`round(n / 3)` go to dev (at least 1, at most n - 1, so every type appears in both sets); the rest go to test.
+Each file keeps the original question order. Same input and seed give the same split.
+Never edit `dev.jsonl` or `test.jsonl` by hand: change the spreadsheet, convert, and split again.
