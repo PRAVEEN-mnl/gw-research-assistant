@@ -173,6 +173,13 @@ Suggestion: treat k and the method as parameters and report a sweep (hit rate at
 
 Status: **decided (baseline v1, 2026-12-10): k = 5.** Method: dense search only (option A) for the baseline; keyword search (BM25) may be added later, because numbers and event names such as GW190521 often match better that way.
 
+**Retrieval v1 (owner, 2026-12-10, after experiments A and B on dev): hybrid search, i.e. BM25 and dense rankings fused with reciprocal
+rank fusion (RRF, k = 60), on the 1,600/200 chunks, top 5 sent to the model.** This replaces dense-only search as the retrieval used
+for the answer evaluation. Reason: on the 19 answerable dev questions, hybrid raised paper-level hit@5 from 11 to 16 and page-level
+hit@10 from 5 to 7, while smaller chunks (B) did not help the page-level hit rate at 1 and 5 (see "Retrieval diagnostics and
+experiments"). The owner's decision, not a result that hybrid is clearly best: page-level hit@5 is still only 5 of 19, and BM25 alone was as
+good or better at page level on this small sample. Dense-only stays available for comparison (`gw_rag.retrieval`).
+
 ## D-llm: model that writes the answers (and the judge)
 
 Context: rule 7 excludes large local models. Models available through the Anthropic API
@@ -311,6 +318,32 @@ What the numbers show (and do not show):
 Code: `gw_rag.bm25`, `gw_rag.retrieval` (dense / bm25 / hybrid, RRF), `gw_rag.experiments` (`python -m gw_rag.experiments`),
 `python -m gw_rag.chunk 800 100` and `python -m gw_rag.index chunks_800_100.jsonl` for experiment B.
 
+### Experiment C: cross-encoder rerank of the hybrid top 30 (2026-12-10; measurement only)
+
+Setup: take the top 30 of retrieval v1 (hybrid, RRF k = 60, 1,600/200 chunks) and re-order them with
+`cross-encoder/ms-marco-MiniLM-L-6-v2` (a small model that reads the question and one chunk together; trained on web search
+data, not on physics), batch size 8, CPU only; the top k of the new order are the result. Same 19 answerable dev questions,
+no model answers, `test.jsonl` untouched. Search time per question excludes loading the models.
+
+| Setting | page@1 | page@5 | page@10 | paper@1 | paper@5 | paper@10 | strict@5 | MRR | s/query (median, max) |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline: dense, 1600/200 | 1 | 4 | 5 | 7 | 11 | 15 | 3 | 0.11 | 0.16, 0.19 |
+| **A**: hybrid, 1600/200 (retrieval v1) | 1 | 5 | 7 | 7 | 16 | 17 | 4 | 0.15 | 0.17, 0.18 |
+| **C**: A + cross-encoder rerank of top 30 | **7** | **7** | **10** | 10 | 15 | 17 | 5 | **0.39** | **8.58, 11.04** |
+
+- **Page level improves a lot:** page@1 went from 1 to 7 of 19, page@5 from 5 to 7, page@10 from 7 to 10, MRR from 0.15 to 0.39.
+  Paper level is about the same as A (paper@1 7 -> 10, paper@5 16 -> 15). Per question, C found the right page at rank 1 for q010, q048
+  (both passages), q056, q064, q070, q071 and q074, and lost one that A had in the top 3 (q067: rank 3 -> not in the top 10).
+- **Ceiling:** the right page is inside the hybrid top 30 for only 12 of 19 questions (the right paper for 18 of 19), so a
+  reranker of this pool cannot reach more than 12 of 19 at page level; C reaches 10 of 12 within the top 10.
+- **Speed is the price:** 8.6 s median and 11.0 s maximum per question for the search alone, against 0.17 s for A (30 chunks of about
+  400 tokens read by the cross-encoder on the 8 GB laptop CPU). With the answer call added, this alone would be above the
+  illustrative 10 s latency threshold proposed in D-metrics (no thresholds are set for the baseline).
+- Same caveats as above: 19 questions, so single-question changes are noise but a jump from 1 to 7 at rank 1 is large; most source
+  pages are page 1; the page-level metric counts a neighbouring page as a miss. Answer quality is not measured.
+- **Not decided.** Retrieval v1 stays hybrid (A); whether to adopt C is the owner's decision (trade-off: much better page-level
+  ranking, about 50 times slower retrieval). Code: `gw_rag.retrieval.Reranker`; `python -m gw_rag.experiments`.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -332,3 +365,5 @@ Code: `gw_rag.bm25`, `gw_rag.retrieval` (dense / bm25 / hybrid, RRF), `gw_rag.ex
   recorded the bge query prefix; index rebuilt on 3,301 chunks.
 - 2026-12-10: retrieval diagnostics (system verified correct; dense self-test weak) and experiments A (hybrid) and B (800/100
   chunks) measured on dev and recorded above; nothing decided.
+- 2026-12-10: owner chose hybrid (RRF, k = 60) on the 1,600/200 chunks as retrieval v1; the evaluation script defaults to it.
+- 2026-12-10: experiment C (cross-encoder rerank of the hybrid top 30) measured on dev and recorded above; not decided.
