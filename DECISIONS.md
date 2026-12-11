@@ -536,6 +536,42 @@ Everything below was fixed **before** the system was run on any test question.
 - Pre-flight: 107 tests pass; quote check 68 of 68; split reproduces; index matches chunks (120 random chunks re-embedded, cosine 1.00000). File timestamps differ only because the chunk files were rewritten with identical content after the index was built.
 - Git tag `v1.1-final-test` marks the commit that records this freeze (the code is the commit above).
 
+## Final test results: retrieval v1.1 + Claude Haiku on the 40 test questions (2026-12-11, owner's hand grades)
+
+Official run = the first run (commit `bea9995`, tag `v1.1-final-test`, summary in `eval/results/test_summary.txt`). Nothing was changed to improve the test score. Intervals are 95 % Wilson intervals.
+
+### Results against the frozen targets
+| Target | Result | Verdict |
+|---|---|---|
+| At least 75 % fully correct | **35/40 = 87.5 %** (95 % interval 73.9 to 94.5 %) | met on the point estimate; the lower end of the interval is just under 75 % |
+| 0 invented answers on unanswerable | 3/3 refused, 0 invented | met |
+| At most 10 % of answerable questions wrongly refused | 4/37 = 10.8 % (95 % interval 4.3 to 24.7 %) | **missed**, by one question |
+| Median latency under 10 s | 6.3 s (retrieval 4.4 s + answer 1.9 s); slowest 8.0 s | met |
+| Retrieval (report only) | hit@1 35 %, hit@3 51 %, hit@5 59 %, strict@5 51 %, MRR 0.46, papers found 36/42 = 86 % | no target |
+
+- Hand grades: 35 correct, 0 partly, 5 wrong (q003, q060, q075, q077, q078). Number questions 17/17 correct by hand check; non-number questions 18/23 correct (the 3 unanswerable ones count as correct refusals).
+- Citation supports answer: yes for 32 of the 35 correct answers. The 3 correct refusals (unanswerable) have no citation, so the column is empty for them, for the 4 wrong refusals and for q060.
+- Automated faithfulness: not measured. Cost: $0.019 in total, about $0.0005 per question.
+- Retrieval hit@5 by type: number 12/17, fact 10/16, comparison 0/2, multi-paper 0/2. The page-level metric undercounts, as noted earlier.
+
+### Every failure and its cause
+- **q003, q075, q077, q078: wrongly refused (4/37).** In all four the page holding the answer was not among the 5 chunks given to the model, so the refusal was the correct behaviour given what it saw. This is a retrieval failure. q003: right paper ranked first but the wrong page. q075 and q078: a source paper was missing (both for q075, one of two for q078). q077: one of the two source papers was missing and the other was retrieved on the wrong page. Three of the four are comparison or multi-paper questions, where one query must pull chunks from two papers; none of the 4 comparison/multi-paper questions was fully retrieved.
+- **q060: empty answer, graded wrong.** The model used all 600 output tokens (`max_tokens`) and returned no visible text, so there is nothing to cite and it is not a refusal. The saved result has `output_tokens` = 600 and an empty answer. The response's stop reason was not saved, so the exact cause cannot be proven from the files; the most likely explanation is that the model spent its token budget before writing any visible text (the answer code keeps only text blocks, and the model has no sampling control). It was not re-run, as the first run is official. Retrieval for q060 was fine for GWTC-3 (rank 1) but missed the GWTC-1 page.
+- **Same problem in run 2:** q078 came back empty at 600 tokens, and q060 and q063 were cut off at 600 tokens (partial text). So a 600-token cap truncates or empties some answers: 1 of 40 in the official run, 3 of 40 in run 2. The earlier wrong-refusal figure for run 2 (3/37) is therefore misleading: q078 there was an empty answer, not an answer. Dev runs had none.
+
+### Notes on specific answers
+- **q065 (number): counted correct by the owner, with a frame difference.** The model gave a detector-frame value from a different paper than the reference's source, and the reference is a source-frame value; the two differ by about 0.8 %, inside the 2 % tolerance. The quantity is the same up to the frame. The source paper of the reference was not retrieved.
+- **Checker mistakes (q009, q046, q055, q063, q066, q072):** the automatic check marked these wrong, but the owner's hand check found them correct (see the limitation below).
+
+### Run-to-run difference (run 2, `--tag run2`; does not replace the official run)
+- Retrieval identical in 40/40. Answer text identical in 10/40; citations differed in 6; the decline decision differed in 1 (q078, which in run 2 was an empty answer). Unanswerable questions 3/3 refused in both runs. Automatic number score 9/17 in run 1 and 10/17 in run 2, the difference coming mostly from the first-number rule. Median latency 6.4 s, cost $0.019.
+
+### Known limitations found by the test run
+1. **The automatic number check is unreliable.** It uses the first number in the answer, so names such as GWTC-3, GWTC-4.0 and GW170817, or "95 %", are read as the answer. Its automatic score (9/17, 53 %) understates the hand-checked 17/17. It also cannot read number words (q005, q032), ranges (q046), or equivalent units (q063). It was not changed after the test run. Future runs should extract the number that follows the claim, or be hand-checked.
+2. **max_tokens 600 can leave an answer empty or cut off** (q060 in the official run). The refusal and correctness figures above include this failure.
+3. **Comparison and multi-paper questions are retrieved poorly** (0/4 fully retrieved), and they cause 3 of the 4 wrong refusals. Only 4 such questions were in the test set, so the figure is a weak estimate.
+4. Small test set: 40 questions give a wide interval (73.9 to 94.5 %).
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -567,3 +603,4 @@ Everything below was fixed **before** the system was run on any test question.
 - 2026-12-11: second set of label fixes (q055, q009, q046, q030, all test questions) made from question, reference and source text only, before any test run; dev re-run with corrected wording recorded.
 - 2026-12-11: owner's hand grades of the dev answers recorded (18 of 20 dev questions fully correct), with a note that the page-level retrieval metric undercounts.
 - 2026-12-11: final-test targets, metrics policy, run policy and frozen configuration recorded before any test run.
+- 2026-12-11: official test run (first run) and run 2 done; hand grades entered (35/40 correct); final results, failures and new known limitations recorded.
