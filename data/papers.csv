@@ -5,9 +5,9 @@ arxiv_id,short_name,why_included
 2111.03606,GWTC-3,O3b catalogue and cumulative GWTC-3 sample (90 candidates); the main reference for most event-level questions.
 2508.18082,GWTC-4.0,First O4a catalogue; tests whether the system distinguishes newer from older results.
 2508.18081,GWTC-4.0-methods,Methods companion to GWTC-4.0: how O4a candidates were searched for and characterised.
-2302.03676,GWOSC-O3-open-data,Open-data release of O3: data products, data quality flags and how the strain data are published.
+2302.03676,GWOSC-O3-open-data,"Open-data release of O3: data products, data quality flags and how the strain data are published."
 1602.03837,GW150914-observation,First direct detection of GWs and first binary black hole merger.
-1602.03840,GW150914-properties,Full parameter estimation for GW150914 (masses, spins, distance, sky location).
+1602.03840,GW150914-properties,"Full parameter estimation for GW150914 (masses, spins, distance, sky location)."
 1602.03841,GW150914-tests-of-GR,First strong-field tests of general relativity with a GW signal.
 1602.03846,GW150914-astro-implications,Astrophysical implications for stellar-mass binary black hole formation.
 1602.03839,GW150914-search,How GW150914 was found by the matched-filter searches; significance estimation (connects events to pipelines).
@@ -15,7 +15,7 @@ arxiv_id,short_name,why_included
 1710.05833,GW170817-multimessenger,Multi-messenger observations of GW170817 across the EM spectrum.
 1710.05834,GW170817-GRB170817A,GW170817 + GRB 170817A: speed of gravity and joint GW/gamma-ray constraints.
 1710.05835,GW170817-H0,First standard-siren measurement of the Hubble constant.
-1805.11579,GW170817-properties,Improved source properties of GW170817 (masses, spins, tidal deformability).
+1805.11579,GW170817-properties,"Improved source properties of GW170817 (masses, spins, tidal deformability)."
 1805.11581,GW170817-EoS,Neutron star radius and equation-of-state constraints from GW170817.
 2001.01761,GW190425,Second BNS detection with unusually high total mass.
 2006.12611,GW190814,Highly asymmetric merger with a 2.6 Msun mass-gap companion.
@@ -23,14 +23,14 @@ arxiv_id,short_name,why_included
 2404.04248,GW230529,O4 event with a primary in the lower mass gap; recent paper outside GWTC-3.
 1811.12940,GWTC-1-populations,Binary black hole population properties from O1+O2 (rates and mass distribution).
 2010.14533,GWTC-2-populations,Population properties of compact objects from GWTC-2.
-2111.03634,GWTC-3-populations,Population of merging compact binaries from GWTC-3 (mass spectrum features, spins, rates).
+2111.03634,GWTC-3-populations,"Population of merging compact binaries from GWTC-3 (mass spectrum features, spins, rates)."
 2111.03604,GWTC-3-cosmology,Constraints on cosmic expansion (H0) using GWTC-3 dark and bright sirens.
 2112.06861,GWTC-3-tests-of-GR,Tests of general relativity with GWTC-3 events.
 2101.12130,O3-stochastic-isotropic,Upper limits on the isotropic stochastic GW background from O1-O3.
 1508.02357,PyCBC-search,Description of the PyCBC matched-filter search for compact binary coalescences.
 1705.01513,PyCBC-sensitivity,Understanding and improving PyCBC sensitivity (signal-consistency tests and ranking statistic).
 1805.11174,PyCBC-Live,Low-latency PyCBC Live search used for rapid alerts.
-2403.10439,PyCBC-KDE-ranking,Optimized PyCBC search for a binary black hole population in O3 data (Phys. Rev. D 110, 043036, 2024; per arXiv metadata); project owner is an author and describes it as the awKDE ranking statistic paper.
+2403.10439,PyCBC-KDE-ranking,"Optimized PyCBC search for a binary black hole population in O3 data (Phys. Rev. D 110, 043036, 2024). Paper by the author of this repo (awKDE ranking statistic)."
 gr-qc/0405045,Allen-chisq,The chi-squared signal-consistency test used by matched-filter searches.
 1604.04324,GstLAL-framework,GstLAL analysis framework for prompt discovery of compact binary mergers.
 1901.08580,GstLAL-O2,The GstLAL search analysis methods for O2.
