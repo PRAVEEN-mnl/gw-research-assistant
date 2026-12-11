@@ -145,7 +145,7 @@ def summarize(records: list[dict]) -> str:
                      f"(the rest invented an answer)")
         lines.append(f"  answerable questions where the model declined: "
                      f"{pct(sum(r['declined'] for r in answerable), len(answerable))}")
-        lines.append("  other types: graded by the owner in dev_grading.csv")
+        lines.append("  other types: graded by the owner in the grading file written with this report (dev_grading.csv or test_grading.csv)")
         times = sorted(r["seconds"] + r["retrieval_seconds"] for r in records)
         total_cost = sum(r["cost_usd"] for r in records)
         lines.append("\nCOST AND SPEED")
