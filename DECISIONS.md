@@ -477,6 +477,35 @@ second set). Old-wording results are kept in `eval/results/old_labels/`.
 - Small sample (19 answerable questions); the 100 % is not evidence of general correctness, only that these nine questions are now
   unambiguous and answered. The test set has not been run.
 
+### Hand-graded dev results: retrieval v1.1 + Claude Haiku, corrected wording (2026-12-11, owner's grades)
+
+The owner graded the 11 non-number dev answers by hand (correct / partly / wrong); the number answers were scored automatically
+(first number within 2 % of the reference, all nine read and confirmed by hand).
+
+| Question group | n | Correct | Partly | Wrong |
+|---|---|---|---|---|
+| Number (automatic, within 2 %) | 9 | 9 | 0 | 0 |
+| Non-number (hand-graded) | 11 | 9 | 1 | 1 |
+| fact | 8 | 7 | 1 | 0 |
+| comparison | 1 | 1 | 0 | 0 |
+| multi-paper | 1 | 0 | 0 | 1 (q059) |
+| unanswerable | 1 | 1 | 0 | 0 |
+| **All dev questions** | **20** | **18** | **1** (q042) | **1** (q059) |
+
+**18 of 20 dev questions fully correct.** Per-type counts are tiny (1 to 9 questions), so no conclusion is drawn about types. q042 is
+the question whose quote ends in the author initial (see D-clean); q059 is the multi-paper question for which the retrieved text had
+no GWTC-3 count and which the model declined in this run.
+
+**Note on the retrieval metric (owner):** the page-level retrieval metric undercounts. The model often cites the same fact correctly
+from another page or another paper than the one named as the source. In this run page-level hit@5 was 7 of 19 (37 %) while 18 of 20 answers
+were fully correct; for example the correct answers to q018, q020, q061, q067 and q069 cite pages or papers other than the source page,
+because the same fact appears elsewhere. Page-level hit rates measure how often the *named* source page is retrieved, not whether the
+retrieved text was sufficient to answer; both are reported, and answer correctness is the primary result.
+
+Caveats: 20 dev questions, one run (Haiku 5.5 has no sampling control, so a rerun can change individual answers, as q059 showed);
+the dev set was used to choose the retrieval method and the question wording, so these numbers are not an unbiased estimate; the
+unbiased figure is the untouched test set, which has not been run.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -506,3 +535,4 @@ second set). Old-wording results are kept in `eval/results/old_labels/`.
 - 2026-12-11: temperature 0 dropped: Haiku 5.5 has no sampling control, so answer runs are not exactly repeatable; answers are saved and the dev set run twice.
 - 2026-12-11: three dev question labels made specific (q018, q071, q074); ambiguity scan of all 60 questions done; first answer run on dev recorded.
 - 2026-12-11: second set of label fixes (q055, q009, q046, q030, all test questions) made from question, reference and source text only, before any test run; dev re-run with corrected wording recorded.
+- 2026-12-11: owner's hand grades of the dev answers recorded (18 of 20 dev questions fully correct), with a note that the page-level retrieval metric undercounts.
