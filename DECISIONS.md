@@ -403,6 +403,27 @@ marked these three wrong; with the new wording the model may answer them differe
 Ambiguity scan of all 60 questions (question, reference and source text only; the system was not run on the test set): the candidates were
 listed to the owner in the conversation, not here, because they involve test questions. Nothing was changed because of the scan.
 
+### Second set of label fixes, test questions included (2026-12-11, owner)
+
+The ambiguity scan of all 60 questions (see above) found four more questions, all in the **test** set, where more than one value in
+the source text could answer the question, or where the reference answer was a sum that the source does not state. The owner
+rewrote them. Reference answers were changed only where the source did not state them (q046, q030); **source quotes were not changed.**
+
+| Id | Problem | Fix |
+|---|---|---|
+| q055 | "new candidates" could mean the 128 with p_astro above 0.5, the 1,382 with a false-alarm rate below 2 per day, or the 86 with a rate below 1 per year. | The question now names the p_astro > 0.5 candidates. Reference unchanged. |
+| q009 | "reported in GWTC-3" could mean the cumulative 90 or the 35 added from O3b. | The question now asks for the total across the three observing runs. Reference unchanged. |
+| q046 | The reference was a total mass computed by hand; the source states only the component masses. | The question now asks for the black-hole mass, and the reference is the range the source states. |
+| q030 | The question did not say which of the two objects it meant. | The question now asks for the lighter object's mass, and the reference is the 2.6 solar-mass value in the source. |
+
+q078 and q075 were reviewed and left as they are (the owner's decision).
+**Basis and timing:** these fixes were made from the question, the reference answer and the source text only, before the system was
+run on any test question; no test question has been run. The new answers were checked against the unchanged quotes: the quotes of
+q009, q046 and q030 state the new answers; the quote of q055 states the number 128 but is cut off before the p_astro threshold, which is
+in the next sentence of the same page, so the threshold in the new question is supported by the page but not by the quote itself.
+The spreadsheet was edited, `questions.jsonl` regenerated, and the split rebuilt with the same seed: membership is identical,
+`dev.jsonl` is unchanged, and the quote check passes 68 of 68.
+
 ## Baseline answer run on dev: retrieval v1.1 + Claude Haiku (2026-12-11)
 
 Retrieval v1.1 (hybrid, RRF k = 60, top 20 reranked, top 5 sent to the model) with `claude-haiku-5-5`, no sampling parameters
@@ -432,6 +453,30 @@ hand grades of the non-number answers are not part of this record yet.**
 - Caveats: 19 answerable questions; the number check takes the first number in the answer and can misjudge an answer that mentions
   several; no faithfulness or citation-accuracy metric has been computed yet.
 
+### Dev run with the corrected question wording (2026-12-11)
+
+The same setup, run once on the 20 dev questions after the label fixes (q018, q071, q074 re-worded; no dev question changed in the
+second set). Old-wording results are kept in `eval/results/old_labels/`.
+
+| Measure | Old wording (run 1) | Corrected wording |
+|---|---|---|
+| Retrieval hit@1 / @3 / @5, 19 answerable questions | 7 / 7 / 7 | 7 / 7 / 7 (37 %) |
+| strict@5, MRR | 5 of 19, 0.38 | 6 of 19, 0.38 |
+| Number questions within 2 % | 6 of 9 | **9 of 9** (all nine read and checked by hand) |
+| Unanswerable questions correctly refused | 1 of 1 | 1 of 1 |
+| Answerable questions where the model declined | 0 of 19 | 1 of 19 (q059, a multi-paper question; the retrieved text has no GWTC-3 count, and the same retrieval had produced a partial answer in the earlier runs) |
+| Time per question, average (retrieval + answer) | 6.8 s (4.9 + 1.8), max 8.6 s | 6.2 s (4.4 + 1.8), max 7.4 s |
+| Tokens | 66,228 in, 5,442 out | 66,989 in (median 3,453), 5,416 out |
+| Cost | $0.0093 | $0.0094 (about $0.0005 per question) |
+
+- All three previously failing number answers now match their reference (q018 source-frame masses, q071 the parametrization radius,
+  q074 the total of 35). This confirms that the earlier misses came from the question wording, not from the model or the retrieval.
+- Retrieval hit counts are unchanged; strict@5 rises by one because re-worded questions retrieve slightly different chunks.
+- A single run: because Haiku 5.5 has no sampling control, one question (q059) changed between declining and answering. The owner's
+  hand grades of the non-number answers (11 questions, `eval/results/dev_grading.csv`) are still not recorded here.
+- Small sample (19 answerable questions); the 100 % is not evidence of general correctness, only that these nine questions are now
+  unambiguous and answered. The test set has not been run.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -460,3 +505,4 @@ hand grades of the non-number answers are not part of this record yet.**
 - 2026-12-10: pool size 20 measured (5.8 s per question) and chosen for retrieval v1.1; the evaluation script defaults to it.
 - 2026-12-11: temperature 0 dropped: Haiku 5.5 has no sampling control, so answer runs are not exactly repeatable; answers are saved and the dev set run twice.
 - 2026-12-11: three dev question labels made specific (q018, q071, q074); ambiguity scan of all 60 questions done; first answer run on dev recorded.
+- 2026-12-11: second set of label fixes (q055, q009, q046, q030, all test questions) made from question, reference and source text only, before any test run; dev re-run with corrected wording recorded.
