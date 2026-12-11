@@ -506,6 +506,36 @@ Caveats: 20 dev questions, one run (Haiku 5.5 has no sampling control, so a reru
 the dev set was used to choose the retrieval method and the question wording, so these numbers are not an unbiased estimate; the
 unbiased figure is the untouched test set, which has not been run.
 
+## Final test run: targets, metrics policy and frozen configuration (2026-12-11, owner)
+
+Everything below was fixed **before** the system was run on any test question.
+
+### Targets (40 test questions)
+- Answer correctness: at least 75 % fully correct (matches the reference, with a supporting citation).
+- Unanswerable questions: 0 invented answers (all 3 refused). This is the most important target.
+- Answerable questions wrongly refused: at most 10 %.
+- Median latency: under 10 s per question.
+- Retrieval (hit@k, MRR): reported only, no pass/fail, because the page-level metric undercounts.
+
+### Metrics policy
+- Everything measured is reported, including misses.
+- The owner hand-grades non-number answers (correct / partly / wrong) and adds a "citation supports answer (yes/no)" column in `test_grading.csv`.
+- Automated faithfulness: **not measured.**
+- Number questions: automatic check, first number within 2 % of the reference.
+
+### Run policy
+- The first run is the official result. A second run (`--tag run2`) is only for run-to-run differences and does not replace it.
+- No tuning on test. Every failure is reported with its cause.
+
+### Frozen configuration
+- Code commit: `a3f728a78bf0e2f99ebeba0cf36af554c2293fe9` (adds the guarded `--final-test` mode).
+- Chunks: 1,600 characters, overlap 200, one page per chunk (3,301 chunks).
+- Embedding: BAAI/bge-small-en-v1.5 with the query prefix. Retrieval: BM25 + dense, RRF k = 60, top 20 reranked by cross-encoder/ms-marco-MiniLM-L-6-v2, top 5 to the model.
+- Answer model: claude-haiku-5-5, max_tokens 600, no sampling control. System prompt sha256 prefix `857082a0fec035e6`.
+- Data fingerprints (sha256 prefixes): `test.jsonl` `f8f1fd297d8f8c38`, `questions.jsonl` `ff0990d128f8946b`.
+- Pre-flight: 107 tests pass; quote check 68 of 68; split reproduces; index matches chunks (120 random chunks re-embedded, cosine 1.00000). File timestamps differ only because the chunk files were rewritten with identical content after the index was built.
+- Git tag `v1.1-final-test` marks the commit that records this freeze (the code is the commit above).
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -536,3 +566,4 @@ unbiased figure is the untouched test set, which has not been run.
 - 2026-12-11: three dev question labels made specific (q018, q071, q074); ambiguity scan of all 60 questions done; first answer run on dev recorded.
 - 2026-12-11: second set of label fixes (q055, q009, q046, q030, all test questions) made from question, reference and source text only, before any test run; dev re-run with corrected wording recorded.
 - 2026-12-11: owner's hand grades of the dev answers recorded (18 of 20 dev questions fully correct), with a note that the page-level retrieval metric undercounts.
+- 2026-12-11: final-test targets, metrics policy, run policy and frozen configuration recorded before any test run.
