@@ -383,6 +383,55 @@ N = 50: 12 / 18. A reranker cannot reach more than this.
   (10 loses, 15 = 30 = 50) is the only clear one. Answer quality and end-to-end time are not measured.
 - **Pool size chosen: N = 20** (see D-retrieve, retrieval v1.1).
 
+## Evaluation question label fixes (2026-12-11, owner)
+
+The owner's grading of the first dev answer run showed that three dev questions matched more than one number in their source
+text. Each question text was made specific; **reference answers and source quotes were not changed**. The spreadsheet (the master
+copy) was edited, `questions.jsonl` regenerated, and the dev/test split rebuilt with the same seed: membership is identical, only the
+question text of these three dev rows differs (`test.jsonl` is unchanged). The quote check still passes 68 of 68. Question wording is
+not recorded here because the questions are kept private until the final results.
+
+| Id | Problem | Fix |
+|---|---|---|
+| q074 | The question asked for the "new" candidates, but the source and the reference give the total count of the O3b candidates; the source page also gives a different number for the newly reported ones. | The question now asks for the total. |
+| q071 | The source text gives two different radius results (one from equation-of-state-insensitive relations, one from the equation-of-state parametrization with an extra mass requirement); the reference is the second. | The question now names the equation-of-state parametrization estimate. |
+| q018 | The source text and other papers give masses in two frames (detector frame and source frame); the reference is the source-frame value. | The question now says "source-frame". |
+
+Consequence: the dev answer run below was made with the old wording of these three questions and has not been repeated. Its 2 % check
+marked these three wrong; with the new wording the model may answer them differently, so that number is not comparable to a future run.
+
+Ambiguity scan of all 60 questions (question, reference and source text only; the system was not run on the test set): the candidates were
+listed to the owner in the conversation, not here, because they involve test questions. Nothing was changed because of the scan.
+
+## Baseline answer run on dev: retrieval v1.1 + Claude Haiku (2026-12-11)
+
+Retrieval v1.1 (hybrid, RRF k = 60, top 20 reranked, top 5 sent to the model) with `claude-haiku-5-5`, no sampling parameters
+(see D-llm), the 20 dev questions, run twice. `test.jsonl` untouched. Results are in `eval/results/` (git-ignored). **The owner's
+hand grades of the non-number answers are not part of this record yet.**
+
+| Measure | Run 1 | Run 2 |
+|---|---|---|
+| Retrieval hit@1 / @3 / @5 (right paper and page), 19 answerable questions | 7 / 7 / 7 (37 %) | same |
+| strict@5 (chunk also holds the quote), MRR | 5 of 19, 0.38 | same |
+| Right paper found, per required passage | 17 of 22 | same |
+| Number questions within 2 % (first number in the answer) | 6 of 9 | 6 of 9 |
+| Unanswerable questions correctly refused | 1 of 1 | 1 of 1 |
+| Answerable questions where the model declined | 0 of 19 | 0 of 19 |
+| Time per question, average (retrieval + answer) | 6.8 s (4.9 + 1.8), max 8.6 s | 6.9 s, max 9.2 s |
+| Tokens | 66,228 in (median 3,370 per question), 5,442 out | 66,228 in, 5,095 out |
+| Cost at $0.10 / $0.50 per million input / output tokens | $0.0093 (about $0.0005 per question) | $0.0092 |
+
+- The prices are from the Claude pricing page (read 2026-12-11; see `gw_rag.answer`); a 2-question trial before these runs cost $0.0008.
+- The three number answers marked wrong in both runs are the three questions fixed above (q018, q071, q074), so the 6 of 9 is a result
+  of unclear question wording at least as much as of model errors.
+- Run-to-run differences (no temperature control): retrieved chunks identical for 20 of 20 questions; answer text identical for
+  1 of 20 (the refusal), different wording for 19; different cited papers or pages for 7 (q019, q026, q034, q048, q064, q069, q070); same
+  decision to decline in 20 of 20; same first number in 9 of 9 number questions.
+- Latency note: the average of 6.8 s is below the illustrative 10 s limit in D-metrics, but the maximum of 9.2 s is close to it and the
+  retrieval alone (reranking on the laptop CPU) is about 5 s.
+- Caveats: 19 answerable questions; the number check takes the first number in the answer and can misjudge an answer that mentions
+  several; no faithfulness or citation-accuracy metric has been computed yet.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -410,3 +459,4 @@ N = 50: 12 / 18. A reranker cannot reach more than this.
 - 2026-12-10: reranking pool-size sweep (10/15/30/50) measured on dev and recorded; pool size not yet chosen.
 - 2026-12-10: pool size 20 measured (5.8 s per question) and chosen for retrieval v1.1; the evaluation script defaults to it.
 - 2026-12-11: temperature 0 dropped: Haiku 5.5 has no sampling control, so answer runs are not exactly repeatable; answers are saved and the dev set run twice.
+- 2026-12-11: three dev question labels made specific (q018, q071, q074); ambiguity scan of all 60 questions done; first answer run on dev recorded.
