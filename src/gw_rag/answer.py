@@ -2,7 +2,9 @@
 
 The model sees only the retrieved passages and must cite them as [arXiv-id p.N]; if the
 passages do not contain the answer it must reply with the fixed phrase NOT_IN_SOURCES, so
-that declining can be detected automatically. Temperature 0 so runs can be repeated.
+that declining can be detected automatically. No temperature is set: claude-haiku-5-5 accepts no sampling
+parameters (temperature, top_p, top_k), so runs are NOT exactly repeatable; every answer is saved in the
+results files so that each run can be audited (DECISIONS.md, D-llm).
 
 The API key is read from the environment or from a line ANTHROPIC_API_KEY=... in .env
 (git-ignored). It is never printed or logged.
@@ -17,6 +19,11 @@ from gw_rag.download import ROOT
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 600
+# Price of claude-haiku-5-5 in US dollars per million tokens, for prompts up to 100K tokens (base rate; a 1.1x
+# multiplier applies to US-only inference, which is not used here). Source: the Claude pricing page
+# https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-11. Check it before quoting costs.
+PRICE_INPUT_PER_M = 0.10
+PRICE_OUTPUT_PER_M = 0.50
 DECLINE = "NOT_IN_SOURCES"
 
 SYSTEM = f"""You answer questions about gravitational-wave research papers, using ONLY the numbered passages given.
@@ -60,12 +67,17 @@ def is_decline(answer: str) -> bool:
     return DECLINE in answer
 
 
+def cost_usd(input_tokens: int, output_tokens: int) -> float:
+    return (input_tokens * PRICE_INPUT_PER_M + output_tokens * PRICE_OUTPUT_PER_M) / 1_000_000
+
+
 def answer_question(client, question: str, chunks: list[dict], model: str = MODEL) -> dict:
     """Ask the model. Returns the answer text, citations, token counts and the time taken."""
     start = time.time()
-    response = client.messages.create(model=model, max_tokens=MAX_TOKENS, temperature=0, system=SYSTEM,
+    response = client.messages.create(model=model, max_tokens=MAX_TOKENS, system=SYSTEM,
                                       messages=[{"role": "user", "content": build_prompt(question, chunks)}])
     text = "".join(block.text for block in response.content if getattr(block, "type", "text") == "text").strip()
     return {"answer": text, "cited": parse_citations(text), "declined": is_decline(text),
             "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens,
+            "cost_usd": cost_usd(response.usage.input_tokens, response.usage.output_tokens),
             "seconds": round(time.time() - start, 2)}

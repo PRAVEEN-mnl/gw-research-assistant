@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gw_rag.evaluate import (first_number, hit_at, load_questions, numbers_match, passages_of, reciprocal_rank,
+from gw_rag.evaluate import (compare_runs, first_number, hit_at, load_questions, numbers_match, passages_of, reciprocal_rank,
                              retrieval_result, run, summarize, write_grading_file)
 
 HITS = [{"arxiv_id": "A", "page": 2, "text": "unrelated words", "chunk_id": "A:p2:c0", "score": 0.9},
@@ -80,3 +80,16 @@ def test_run_summary_and_grading_file(tmp_path):
     rows = list(csv.DictReader(open(tmp_path / "grading.csv", encoding="utf-8-sig")))
     assert [r["id"] for r in rows] == ["Q2", "Q3"]  # number questions are not in the hand-grading file
     assert rows[0]["cited_pages"] == "B p.5" and rows[0]["grade (correct / partly / wrong)"] == ""
+
+
+def test_compare_runs_counts_differences():
+    def rec(qid, answer, cited, declined=False, qtype="fact"):
+        return {"id": qid, "answer": answer, "cited": cited, "declined": declined, "question_type": qtype,
+                "retrieved": [{"chunk_id": "A:p1:c0"}]}
+    first = [rec("Q1", "same", [("A", 1)]), rec("Q2", "24 [A p.1]", [("A", 1)], qtype="number"),
+             rec("Q3", "NOT_IN_SOURCES", [], declined=True)]
+    second = [rec("Q1", "same", [("A", 1)]), rec("Q2", "25 [A p.2]", [("A", 2)], qtype="number"),
+              rec("Q3", "It is 5.", [("A", 1)])]
+    c = compare_runs(first, second)
+    assert c["identical_text"] == ["Q1"] and c["different_text"] == ["Q2", "Q3"]
+    assert c["different_citations"] == ["Q2", "Q3"] and c["different_decline"] == ["Q3"] and c["different_number"] == ["Q2"]

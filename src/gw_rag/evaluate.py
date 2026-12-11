@@ -141,10 +141,14 @@ def summarize(records: list[dict]) -> str:
                      f"{pct(sum(r['declined'] for r in answerable), len(answerable))}")
         lines.append("  other types: graded by the owner in dev_grading.csv")
         times = sorted(r["seconds"] + r["retrieval_seconds"] for r in records)
-        lines.append(f"\nCOST AND SPEED (tokens only; price per token to be filled in from the provider page)")
-        lines.append(f"  input tokens per question: median {statistics.median(r['input_tokens'] for r in records):.0f}, "
-                     f"total {sum(r['input_tokens'] for r in records)}; output tokens total {sum(r['output_tokens'] for r in records)}")
-        lines.append(f"  seconds per question (retrieval + answer): median {statistics.median(times):.1f}, max {times[-1]:.1f}")
+        total_cost = sum(r["cost_usd"] for r in records)
+        lines.append("\nCOST AND SPEED")
+        lines.append(f"  tokens: input median {statistics.median(r['input_tokens'] for r in records):.0f} per question "
+                     f"(total {sum(r['input_tokens'] for r in records)}), output total {sum(r['output_tokens'] for r in records)}")
+        lines.append(f"  cost (Haiku price in gw_rag.answer): total ${total_cost:.4f}, average ${total_cost / len(records):.5f} per question")
+        lines.append(f"  seconds per question (retrieval {statistics.mean(r['retrieval_seconds'] for r in records):.1f} + answer "
+                     f"{statistics.mean(r['seconds'] for r in records):.1f}): average {statistics.mean(times):.1f}, "
+                     f"median {statistics.median(times):.1f}, max {times[-1]:.1f}")
     return "\n".join(lines)
 
 
@@ -178,14 +182,58 @@ def run(questions: list[dict], index, client=None, k: int = K) -> list[dict]:
     return records
 
 
+def read_results(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def compare_runs(first: list[dict], second: list[dict]) -> dict:
+    """How the model's answers differ between two runs of the same questions (Haiku 5.5 has no temperature control)."""
+    pairs = list(zip(first, second))
+    assert [a["id"] for a, _ in pairs] == [b["id"] for _, b in pairs], "the runs cover different questions"
+    return {
+        "n": len(pairs),
+        "same_retrieval": [a["id"] for a, b in pairs if a["retrieved"] == b["retrieved"]],
+        "identical_text": [a["id"] for a, b in pairs if a["answer"] == b["answer"]],
+        "different_text": [a["id"] for a, b in pairs if a["answer"] != b["answer"]],
+        "different_citations": [a["id"] for a, b in pairs if set(map(tuple, a["cited"])) != set(map(tuple, b["cited"]))],
+        "different_decline": [a["id"] for a, b in pairs if a["declined"] != b["declined"]],
+        "different_number": [a["id"] for a, b in pairs
+                             if a["question_type"] == "number" and first_number(a["answer"]) != first_number(b["answer"])],
+    }
+
+
+def compare_report(first: list[dict], second: list[dict]) -> str:
+    c = compare_runs(first, second)
+    n = c["n"]
+    lines = [f"RUN-TO-RUN DIFFERENCES over {n} questions",
+             f"  same retrieved chunks in the same order: {pct(len(c['same_retrieval']), n)}",
+             f"  answer text identical: {pct(len(c['identical_text']), n)}; different wording: {len(c['different_text'])} {c['different_text']}",
+             f"  different cited papers/pages: {len(c['different_citations'])} {c['different_citations']}",
+             f"  different decision to decline: {len(c['different_decline'])} {c['different_decline']}",
+             f"  number questions with a different first number: {len(c['different_number'])} {c['different_number']}"]
+    return "\n".join(lines)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--retrieval-only", action="store_true", help="skip the model calls (no API key needed)")
     parser.add_argument("--questions", type=Path, default=DEV)
+    parser.add_argument("--tag", help="added to the result file names, so that a second run does not overwrite the first")
+    parser.add_argument("--compare", nargs=2, type=Path, metavar=("RUN1", "RUN2"),
+                        help="compare two saved result files (no retrieval, no model) and exit")
+    parser.add_argument("--ids", nargs="+", metavar="ID", help="run only these question ids (a trial run; own result files)")
     parser.add_argument("--mode", choices=MODES + ("rerank",), default="rerank",
                         help="retrieval method; the default is retrieval v1.1 (hybrid RRF k=60, top 20 reranked)")
     args = parser.parse_args(argv[1:])
+    if args.compare:
+        print(compare_report(*[read_results(path) for path in args.compare]))
+        return 0
     questions = load_questions(args.questions)
+    if args.ids:
+        questions = [q for q in questions if q["id"] in args.ids]
+        missing = set(args.ids) - {q["id"] for q in questions}
+        if missing:
+            raise SystemExit(f"Unknown question ids: {sorted(missing)}")
 
     client = None
     if not args.retrieval_only:
@@ -200,13 +248,13 @@ def main(argv: list[str]) -> int:
     from gw_rag.index import Index
     records = run(questions, build_retriever(Index.load(), args.mode), client)
     RESULTS_DIR.mkdir(exist_ok=True)
-    stem = "dev" if client else "dev_retrieval_only"
+    stem = ("dev" if client else "dev_retrieval_only") + ("_subset" if args.ids else "") + (f"_{args.tag}" if args.tag else "")
     (RESULTS_DIR / f"{stem}_results.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     report = summarize(records)
     (RESULTS_DIR / f"{stem}_summary.txt").write_text(report + "\n", encoding="utf-8")
     if client:
-        write_grading_file(records, RESULTS_DIR / "dev_grading.csv")
+        write_grading_file(records, RESULTS_DIR / f"{stem}_grading.csv")
     print(report)
     return 0
 

@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from gw_rag.answer import DECLINE, answer_question, build_prompt, is_decline, load_api_key, parse_citations
+from gw_rag.answer import DECLINE, answer_question, build_prompt, cost_usd, is_decline, load_api_key, parse_citations
 
 CHUNKS = [{"arxiv_id": "1602.03837", "page": 1, "text": "The ratio was 24."},
           {"arxiv_id": "gr-qc/0405045", "page": 3, "text": "Another passage."}]
@@ -32,10 +32,12 @@ def test_parse_citations_handles_old_style_ids_and_duplicates():
     assert parse_citations(text) == [("1602.03837", 1), ("gr-qc/0405045", 3)]
 
 
-def test_answer_question_uses_temperature_zero_and_reports_usage():
+def test_answer_question_sets_no_sampling_parameters_and_reports_usage():
     client = FakeClient("24 [1602.03837 p.1]")
     result = answer_question(client, "What ratio?", CHUNKS)
-    assert client.calls[0]["temperature"] == 0 and client.calls[0]["model"] == "claude-haiku-5-5"
+    assert client.calls[0]["model"] == "claude-haiku-5-5"
+    # claude-haiku-5-5 rejects temperature / top_p / top_k, so none may be sent
+    assert not {"temperature", "top_p", "top_k"} & set(client.calls[0])
     assert result["answer"] == "24 [1602.03837 p.1]" and result["cited"] == [("1602.03837", 1)]
     assert (result["input_tokens"], result["output_tokens"], result["declined"]) == (120, 15, False)
 
@@ -54,3 +56,8 @@ def test_load_api_key_from_env_file_without_printing(tmp_path, monkeypatch, caps
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
     assert load_api_key(env) == "from-env"
     assert capsys.readouterr().out == ""
+
+
+def test_cost_uses_per_million_prices_and_is_reported_per_answer():
+    assert cost_usd(1_000_000, 0) == 0.10 and cost_usd(0, 1_000_000) == 0.50
+    assert answer_question(FakeClient("24 [1602.03837 p.1]"), "q", CHUNKS)["cost_usd"] == cost_usd(120, 15)
