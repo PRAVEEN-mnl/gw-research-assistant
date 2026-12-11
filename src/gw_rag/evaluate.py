@@ -222,6 +222,18 @@ def final_test_guard(args, results_dir: Path, state: tuple[str, list[str]]) -> s
     return stem
 
 
+RESULT_SUFFIXES = ("_results.jsonl", "_summary.txt", "_grading.csv", "_run_info.json")
+
+
+def check_no_overwrite(results_dir: Path, stem: str, overwrite: bool) -> None:
+    """Stop before any work if result files with this stem exist (a rerun once destroyed hand grades); --overwrite allows it."""
+    existing = [results_dir / (stem + suffix) for suffix in RESULT_SUFFIXES if (results_dir / (stem + suffix)).exists()]
+    if existing and not overwrite:
+        raise SystemExit("Result files already exist and would be overwritten (they may hold hand grades):\n  "
+                         + "\n  ".join(path.name for path in existing)
+                         + "\nGive --tag NAME to write to new files, or --overwrite to replace them.")
+
+
 def read_results(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
@@ -261,6 +273,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--final-test", action="store_true",
                         help="the official run on eval/test.jsonl (guarded; see DECISIONS.md)")
     parser.add_argument("--tag", help="added to the result file names, so that a second run does not overwrite the first")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace existing result files with the same name (by default the run stops instead)")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("RUN1", "RUN2"),
                         help="compare two saved result files (no retrieval, no model) and exit")
     parser.add_argument("--ids", nargs="+", metavar="ID", help="run only these question ids (a trial run; own result files)")
@@ -274,6 +288,11 @@ def main(argv: list[str]) -> int:
     if args.final_test:
         stem_override = final_test_guard(args, RESULTS_DIR, git_state())
         args.questions = TEST
+    if args.final_test and args.overwrite:
+        raise SystemExit("--final-test never overwrites results: do not give --overwrite.")
+    stem = stem_override or (("dev_retrieval_only" if args.retrieval_only else "dev") + ("_subset" if args.ids else "")
+                             + (f"_{args.tag}" if args.tag else ""))
+    check_no_overwrite(RESULTS_DIR, stem, args.overwrite)  # before the slow retrieval and the paid model calls
     questions = load_questions(args.questions, allow_test=args.final_test)
     if args.ids:
         questions = [q for q in questions if q["id"] in args.ids]
@@ -294,8 +313,6 @@ def main(argv: list[str]) -> int:
     from gw_rag.index import Index
     records = run(questions, build_retriever(Index.load(), args.mode), client)
     RESULTS_DIR.mkdir(exist_ok=True)
-    stem = stem_override or (("dev" if client else "dev_retrieval_only") + ("_subset" if args.ids else "")
-                             + (f"_{args.tag}" if args.tag else ""))
     (RESULTS_DIR / f"{stem}_results.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     report = summarize(records)

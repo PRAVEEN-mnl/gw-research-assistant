@@ -604,3 +604,4 @@ Official run = the first run (commit `bea9995`, tag `v1.1-final-test`, summary i
 - 2026-12-11: owner's hand grades of the dev answers recorded (18 of 20 dev questions fully correct), with a note that the page-level retrieval metric undercounts.
 - 2026-12-11: final-test targets, metrics policy, run policy and frozen configuration recorded before any test run.
 - 2026-12-11: official test run (first run) and run 2 done; hand grades entered (35/40 correct); final results, failures and new known limitations recorded.
+- 2026-12-11: an unintended dev run (a broken shell command while editing the README) overwrote the corrected-wording dev answer files and the grading file; the answer texts are lost, but the totals recorded here and the owner's per-question grades of the 11 non-number questions survive (`eval/results/dev_grades_owner.csv`); `evaluate` now stops instead of overwriting existing result files unless `--overwrite` is given (never with `--final-test`).

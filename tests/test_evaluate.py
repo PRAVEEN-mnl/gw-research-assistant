@@ -99,7 +99,7 @@ def test_compare_runs_counts_differences():
 # ---- the guarded official run on the test set ----
 from argparse import Namespace  # noqa: E402
 
-from gw_rag.evaluate import DEV, final_test_guard  # noqa: E402
+from gw_rag.evaluate import DEV, check_no_overwrite, final_test_guard  # noqa: E402
 
 
 def args(**changes):
@@ -150,3 +150,13 @@ def test_final_test_grading_file_lists_every_question_with_the_citation_column(t
     assert [r["id"] for r in rows] == ["Q1", "Q2"]                      # number questions included
     assert rows[0]["auto check (numbers within 2 %)"] == "yes" and rows[1]["auto check (numbers within 2 %)"] == ""
     assert rows[0]["citation supports answer (yes/no)"] == "" and rows[0]["grade (correct / partly / wrong)"] == ""
+
+
+def test_existing_results_are_not_overwritten_unless_asked(tmp_path):
+    check_no_overwrite(tmp_path, "dev", overwrite=False)  # nothing there yet: fine
+    (tmp_path / "dev_grading.csv").write_text("hand grades", encoding="utf-8")
+    with pytest.raises(SystemExit, match="dev_grading.csv"):
+        check_no_overwrite(tmp_path, "dev", overwrite=False)
+    check_no_overwrite(tmp_path, "dev_run2", overwrite=False)  # a different name is fine
+    check_no_overwrite(tmp_path, "dev", overwrite=True)  # explicit permission
+    assert (tmp_path / "dev_grading.csv").read_text(encoding="utf-8") == "hand grades"
