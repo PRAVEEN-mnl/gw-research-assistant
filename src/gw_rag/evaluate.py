@@ -1,7 +1,9 @@
 """Evaluate baseline v1 on the DEVELOPMENT questions (eval/dev.jsonl). Measure and report only:
 no pass/fail thresholds for the baseline (owner's decision, DECISIONS.md).
 
-This script refuses to read eval/test.jsonl: the test set is kept untouched for the final run.
+This script refuses to read eval/test.jsonl unless it is started with --final-test. That mode is for the one
+official run on the test set and is guarded: the code must be committed (the commit hash is saved with the
+results), and results that already exist are never overwritten (a second run needs --tag).
 
 Retrieval (automatic, no model):
   * hit@k   : a retrieved chunk is from the source paper AND the source page, within the top k (k = 1, 3, 5).
@@ -21,6 +23,8 @@ Usage (from the project root):
     python -m gw_rag.evaluate                      # retrieval v1.1 (hybrid + rerank of the top 20) + answers with Claude Haiku
     python -m gw_rag.evaluate --mode hybrid        # hybrid without reranking (fast)
     python -m gw_rag.evaluate --mode dense         # the dense-only baseline
+    python -m gw_rag.evaluate --final-test         # the official run on eval/test.jsonl (once; see DECISIONS.md)
+    python -m gw_rag.evaluate --final-test --tag run2   # a second run, only to report run-to-run differences
 """
 
 import argparse
@@ -28,6 +32,7 @@ import csv
 import json
 import re
 import statistics
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -39,6 +44,7 @@ from gw_rag.download import ROOT
 from gw_rag.retrieval import MODES, build_retriever
 
 DEV = ROOT / "eval" / "dev.jsonl"
+TEST = ROOT / "eval" / "test.jsonl"
 RESULTS_DIR = ROOT / "eval" / "results"
 K = 5
 NUMBER_TOLERANCE = 0.02
@@ -98,9 +104,9 @@ def numbers_match(answer: str, reference: str, tolerance: float = NUMBER_TOLERAN
     return abs(got - want) <= tolerance * abs(want) if want else got == 0
 
 
-def load_questions(path: Path) -> list[dict]:
-    if path.name == "test.jsonl":
-        raise SystemExit("Refusing to read eval/test.jsonl: the test set is only for the final evaluation.")
+def load_questions(path: Path, allow_test: bool = False) -> list[dict]:
+    if path.name == "test.jsonl" and not allow_test:
+        raise SystemExit("Refusing to read eval/test.jsonl: the test set is only for the final evaluation (--final-test).")
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
@@ -152,19 +158,28 @@ def summarize(records: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def write_grading_file(records: list[dict], path: Path) -> None:
-    """One row per non-number question: question, reference, model answer, cited pages; empty grade column."""
+def write_grading_file(records: list[dict], path: Path, final_test: bool = False) -> None:
+    """One row per non-number question: question, reference, model answer, cited pages; empty grade column.
+
+    For the final test run (final_test=True) every question is listed, number questions included, with the
+    automatic 2 % check shown, and an extra empty column 'citation supports answer (yes/no)' for the owner:
+    an answer only counts as fully correct if it matches the reference AND its citation supports it."""
+    header = ["id", "question_type", "question", "reference_answer", "model_answer", "cited_pages", "source_pages"]
     with path.open("w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: Excel opens it correctly
         writer = csv.writer(f)
-        writer.writerow(["id", "question_type", "question", "reference_answer", "model_answer", "cited_pages",
-                         "source_pages", "grade (correct / partly / wrong)"])
+        writer.writerow(header + (["auto check (numbers within 2 %)"] if final_test else [])
+                        + ["grade (correct / partly / wrong)"] + (["citation supports answer (yes/no)"] if final_test else []))
         for r in records:
-            if r["question_type"] == "number":
+            if r["question_type"] == "number" and not final_test:
                 continue
             cited = "; ".join(f"{a} p.{p}" for a, p in r["cited"])
             source = "; ".join(f"{a} p.{p}" for a, p, _ in passages_of(r))
-            writer.writerow([r["id"], r["question_type"], r["question"], r["reference_answer"], r["answer"],
-                             cited, source or "(none: unanswerable)", ""])
+            row = [r["id"], r["question_type"], r["question"], r["reference_answer"], r["answer"],
+                   cited, source or "(none: unanswerable)"]
+            if final_test:
+                auto = r.get("number_match")
+                row.append("" if r["question_type"] != "number" else ("n/a" if auto is None else ("yes" if auto else "no")))
+            writer.writerow(row + [""] + ([""] if final_test else []))
 
 
 def run(questions: list[dict], index, client=None, k: int = K) -> list[dict]:
@@ -180,6 +195,31 @@ def run(questions: list[dict], index, client=None, k: int = K) -> list[dict]:
                 record["number_match"] = numbers_match(record["answer"], row["reference_answer"])
         records.append(record)
     return records
+
+
+def git_state() -> tuple[str, list[str]]:
+    """(commit hash, modified tracked files). Untracked files are ignored (results, .env, ...)."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return git("rev-parse", "HEAD").strip(), [line for line in git("status", "--porcelain", "--untracked-files=no").splitlines() if line]
+
+
+def final_test_guard(args, results_dir: Path, state: tuple[str, list[str]]) -> str:
+    """Checks for the official test run; returns the result file stem or raises SystemExit with the reason."""
+    if args.ids or args.retrieval_only or args.compare:
+        raise SystemExit("--final-test runs all test questions with the model: do not combine it with --ids, --retrieval-only or --compare.")
+    if args.questions != DEV:
+        raise SystemExit("--final-test always uses eval/test.jsonl: do not give --questions.")
+    if args.mode != "rerank":
+        raise SystemExit("--final-test uses the frozen retrieval (hybrid + rerank of the top 20); do not give --mode.")
+    commit, dirty = state
+    if dirty:
+        raise SystemExit("--final-test needs committed code (the commit is saved with the results); modified files:\n  " + "\n  ".join(dirty))
+    stem = "test" + (f"_{args.tag}" if args.tag else "")
+    if (results_dir / f"{stem}_results.jsonl").exists():
+        raise SystemExit(f"{stem}_results.jsonl already exists. The first run is the official result and is never overwritten; "
+                         "a second run (only to report run-to-run differences) needs --tag, for example --tag run2.")
+    return stem
 
 
 def read_results(path: Path) -> list[dict]:
@@ -218,6 +258,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--retrieval-only", action="store_true", help="skip the model calls (no API key needed)")
     parser.add_argument("--questions", type=Path, default=DEV)
+    parser.add_argument("--final-test", action="store_true",
+                        help="the official run on eval/test.jsonl (guarded; see DECISIONS.md)")
     parser.add_argument("--tag", help="added to the result file names, so that a second run does not overwrite the first")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("RUN1", "RUN2"),
                         help="compare two saved result files (no retrieval, no model) and exit")
@@ -228,7 +270,11 @@ def main(argv: list[str]) -> int:
     if args.compare:
         print(compare_report(*[read_results(path) for path in args.compare]))
         return 0
-    questions = load_questions(args.questions)
+    stem_override = None
+    if args.final_test:
+        stem_override = final_test_guard(args, RESULTS_DIR, git_state())
+        args.questions = TEST
+    questions = load_questions(args.questions, allow_test=args.final_test)
     if args.ids:
         questions = [q for q in questions if q["id"] in args.ids]
         missing = set(args.ids) - {q["id"] for q in questions}
@@ -248,13 +294,20 @@ def main(argv: list[str]) -> int:
     from gw_rag.index import Index
     records = run(questions, build_retriever(Index.load(), args.mode), client)
     RESULTS_DIR.mkdir(exist_ok=True)
-    stem = ("dev" if client else "dev_retrieval_only") + ("_subset" if args.ids else "") + (f"_{args.tag}" if args.tag else "")
+    stem = stem_override or (("dev" if client else "dev_retrieval_only") + ("_subset" if args.ids else "")
+                             + (f"_{args.tag}" if args.tag else ""))
     (RESULTS_DIR / f"{stem}_results.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     report = summarize(records)
     (RESULTS_DIR / f"{stem}_summary.txt").write_text(report + "\n", encoding="utf-8")
     if client:
-        write_grading_file(records, RESULTS_DIR / f"{stem}_grading.csv")
+        write_grading_file(records, RESULTS_DIR / f"{stem}_grading.csv", final_test=args.final_test)
+    if args.final_test:  # what exactly was run, saved next to the results
+        from gw_rag.answer import MODEL
+        from gw_rag.retrieval import RERANK_POOL, RRF_K
+        (RESULTS_DIR / f"{stem}_run_info.json").write_text(json.dumps({
+            "commit": git_state()[0], "date": time.strftime("%Y-%m-%d %H:%M:%S"), "model": MODEL, "mode": args.mode,
+            "top_k_to_model": K, "rerank_pool": RERANK_POOL, "rrf_k": RRF_K, "questions": len(records)}, indent=1), encoding="utf-8")
     print(report)
     return 0
 

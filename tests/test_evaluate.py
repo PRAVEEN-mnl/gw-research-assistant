@@ -1,6 +1,7 @@
 """Tests for gw_rag.evaluate with made-up questions, a fake index and a fake model."""
 
 import csv
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -93,3 +94,59 @@ def test_compare_runs_counts_differences():
     c = compare_runs(first, second)
     assert c["identical_text"] == ["Q1"] and c["different_text"] == ["Q2", "Q3"]
     assert c["different_citations"] == ["Q2", "Q3"] and c["different_decline"] == ["Q3"] and c["different_number"] == ["Q2"]
+
+
+# ---- the guarded official run on the test set ----
+from argparse import Namespace  # noqa: E402
+
+from gw_rag.evaluate import DEV, final_test_guard  # noqa: E402
+
+
+def args(**changes):
+    base = dict(ids=None, retrieval_only=False, compare=None, questions=DEV, mode="rerank", tag=None)
+    base.update(changes)
+    return Namespace(**base)
+
+
+CLEAN = ("abc123", [])
+
+
+def test_test_set_needs_the_final_test_switch(tmp_path):
+    (tmp_path / "test.jsonl").write_text("{}\n")
+    with pytest.raises(SystemExit):
+        load_questions(tmp_path / "test.jsonl")
+    assert load_questions(tmp_path / "test.jsonl", allow_test=True) == [{}]
+
+
+def test_final_test_guard_accepts_a_clean_first_run(tmp_path):
+    assert final_test_guard(args(), tmp_path, CLEAN) == "test"
+    assert final_test_guard(args(tag="run2"), tmp_path, CLEAN) == "test_run2"
+
+
+@pytest.mark.parametrize("bad", [dict(ids=["q001"]), dict(retrieval_only=True), dict(mode="dense"),
+                                 dict(questions=Path("other.jsonl"))])
+def test_final_test_guard_refuses_wrong_options(tmp_path, bad):
+    with pytest.raises(SystemExit):
+        final_test_guard(args(**bad), tmp_path, CLEAN)
+
+
+def test_final_test_guard_refuses_uncommitted_code(tmp_path):
+    with pytest.raises(SystemExit, match="committed"):
+        final_test_guard(args(), tmp_path, ("abc123", [" M src/gw_rag/answer.py"]))
+
+
+def test_final_test_guard_never_overwrites_an_existing_result(tmp_path):
+    (tmp_path / "test_results.jsonl").write_text("{}\n")
+    with pytest.raises(SystemExit, match="official"):
+        final_test_guard(args(), tmp_path, CLEAN)
+    assert final_test_guard(args(tag="run2"), tmp_path, CLEAN) == "test_run2"   # a tagged second run is allowed
+
+
+def test_final_test_grading_file_lists_every_question_with_the_citation_column(tmp_path):
+    records = [{**row(), "answer": "24 [B p.5]", "cited": [("B", 5)], "number_match": True},
+               {**row(id="Q2", question_type="fact", reference_answer="seen"), "answer": "It was seen.", "cited": [("B", 5)]}]
+    write_grading_file(records, tmp_path / "g.csv", final_test=True)
+    rows = list(csv.DictReader(open(tmp_path / "g.csv", encoding="utf-8-sig")))
+    assert [r["id"] for r in rows] == ["Q1", "Q2"]                      # number questions included
+    assert rows[0]["auto check (numbers within 2 %)"] == "yes" and rows[1]["auto check (numbers within 2 %)"] == ""
+    assert rows[0]["citation supports answer (yes/no)"] == "" and rows[0]["grade (correct / partly / wrong)"] == ""
