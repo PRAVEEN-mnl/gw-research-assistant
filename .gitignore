@@ -35,3 +35,6 @@ eval/gravitational_wave_rag_evaluation_questions_v2.xlsx
 eval/dev.jsonl
 eval/test.jsonl
 eval/results/
+
+# Local run log of the final test run
+test_run.log
