@@ -205,7 +205,7 @@ Also decide the **judge** used to grade answers (see D-metrics). Suggestion: use
 at least as strong as the answerer and is not the same as the one being judged, and check it
 against your own grades on a subset before trusting it.
 
-Status: **decided (baseline v1, 2026-12-10): `claude-haiku-5-5` writes the answers.** Temperature 0, so runs can be repeated. No judge model in the baseline: the owner grades the non-number dev answers by hand.
+Status: **decided (baseline v1, 2026-12-10): `claude-haiku-5-5` writes the answers.** **No temperature setting (owner, 2026-12-11):** the owner's earlier choice of temperature 0 cannot be used, because `claude-haiku-5-5` accepts no sampling parameters (`temperature`, `top_p`, `top_k`; the installed SDK 2.19.0 has no such argument, and Anthropic's Haiku 5.5 migration guide says to omit them). So runs are **not exactly repeatable**; temperature 0 never guaranteed identical outputs anyway. Every answer is saved in `eval/results/` so a run can be audited, and the dev set is run twice to measure how much answers differ. No judge model in the baseline: the owner grades the non-number dev answers by hand.
 
 ## D-metrics: what we measure, pass/fail thresholds, and how we avoid fooling ourselves
 
@@ -409,3 +409,4 @@ N = 50: 12 / 18. A reranker cannot reach more than this.
 - 2026-12-10: owner adopted hybrid + cross-encoder rerank as retrieval v1.1; pool size still to be chosen (sweep 10/15/30/50).
 - 2026-12-10: reranking pool-size sweep (10/15/30/50) measured on dev and recorded; pool size not yet chosen.
 - 2026-12-10: pool size 20 measured (5.8 s per question) and chosen for retrieval v1.1; the evaluation script defaults to it.
+- 2026-12-11: temperature 0 dropped: Haiku 5.5 has no sampling control, so answer runs are not exactly repeatable; answers are saved and the dev set run twice.
