@@ -38,3 +38,8 @@ eval/results/
 
 # Local run log of the final test run
 test_run.log
+
+# Frozen fresh test set for comparing v1 and v2 (private until the final results)
+eval/questions_v2_test.xlsx
+eval/questions_v2_test.csv
+eval/questions_v2_test.jsonl
