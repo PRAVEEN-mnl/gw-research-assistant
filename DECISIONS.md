@@ -572,6 +572,15 @@ Official run = the first run (commit `bea9995`, tag `v1.1-final-test`, summary i
 3. **Comparison and multi-paper questions are retrieved poorly** (0/4 fully retrieved), and they cause 3 of the 4 wrong refusals. Only 4 such questions were in the test set, so the figure is a weak estimate.
 4. Small test set: 40 questions give a wide interval (73.9 to 94.5 %).
 
+## Frozen fresh test set for comparing v1 and v2 (2026-12-13, owner)
+
+- **What it is:** `eval/questions_v2_test.jsonl`, converted from the owner's spreadsheet `eval/questions_v2_test.xlsx` (sheet "New Questions"; the status and notes columns are ignored). 39 questions, ids n001 to n039: 16 fact, 12 number, 6 multi-paper, 4 unanswerable, 1 comparison. The three files are git-ignored and stay private until the final results are published. sha256 of the JSONL (first 16 characters): `08f6c973981bc8a0`.
+- **Purpose:** the frozen test set for comparing v1 (the system as frozen at tag `v1.1-final-test`) with v2. It was written before any v2 work, and it is run **once, at the end**. It is not used for tuning, and the old dev and test sets are not mixed into it.
+- **Quote check:** all 41 quotes are found in the extracted text of the stated paper and page, and the 4 unanswerable questions are skipped (45 of 45 checks pass). One quote (n035) first failed because it joined two table rows that are not next to each other in the extracted text. The owner replaced it with one continuous quote covering both rows. Question text and reference answers were not changed.
+- **Overlap with the 60 v1 questions (dev and test):** no question is duplicated, and no reference answer is close to a v1 reference answer for the same fact. The new set uses 19 papers, 4 of which also appear in the v1 set. Three source pages are used by both sets (1710.05832 p.1, 1710.05835 p.1, 2111.03606 p.11). **n032 and n034 reuse one source passage each from the v1 set; the comparison itself is new.** The owner decided to keep both: each combines two papers, only one of the two facts was used before, and combining two sources is the new thing being tested.
+- **Known limitation for the v1/v2 comparison:** because of the reused passages and papers, the comparison on this set is not fully independent of the v1 questions. It is still a fresh set of questions and answers that no v1 design choice was tuned on.
+- **Not yet run:** the system has not been run on any question in this set.
+
 ## Change log
 
 - 2026-12-03: file created (placeholder).
@@ -605,3 +614,4 @@ Official run = the first run (commit `bea9995`, tag `v1.1-final-test`, summary i
 - 2026-12-11: final-test targets, metrics policy, run policy and frozen configuration recorded before any test run.
 - 2026-12-11: official test run (first run) and run 2 done; hand grades entered (35/40 correct); final results, failures and new known limitations recorded.
 - 2026-12-11: an unintended dev run (a broken shell command while editing the README) overwrote the corrected-wording dev answer files and the grading file; the answer texts are lost, but the totals recorded here and the owner's per-question grades of the 11 non-number questions survive (`eval/results/dev_grades_owner.csv`); `evaluate` now stops instead of overwriting existing result files unless `--overwrite` is given (never with `--final-test`).
+- 2026-12-13: fresh 39-question test set (n001 to n039) for comparing v1 and v2 frozen: quotes checked (41 of 41), overlap with the v1 questions checked, recorded above; not yet run.
